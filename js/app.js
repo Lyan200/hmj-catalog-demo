@@ -16,6 +16,24 @@
   var SECPAGES = {};          // sec -> [pages]
   var KIND = {};              // 品类 -> {name, prods:[], secs:{}}
   var HAY = {};               // id -> 检索串
+  /* 大类 → 小类（客户视角：先看大类，进去再点小类） */
+  var BIGS = [
+    { name: '吸顶灯', kinds: ['吸顶灯', '水晶吸顶灯', '红木吸顶灯', '异形吸顶灯', '三防灯', '空气净化灯'] },
+    { name: '吊灯', kinds: ['吊灯', '小吊灯', '全铜吊灯', '新中式吊灯', '圈形吊灯', '艺术吊灯', '餐吊灯', '水晶吊灯', '楼梯长吊灯'] },
+    { name: '风扇灯', kinds: ['风扇灯'] },
+    { name: '壁灯', kinds: ['壁灯', '户外壁灯'] },
+    { name: '落地灯', kinds: ['落地灯', '藤编落地灯'] },
+    { name: '台灯', kinds: ['台灯'] },
+    { name: '灯带 · 线条灯', kinds: ['灯带', '线条灯'] },
+    { name: '筒射灯', kinds: ['筒射灯'] },
+    { name: '户外灯', kinds: ['户外柱头灯', '地埋灯'] },
+    { name: '开关插座', kinds: ['开关插座'] },
+    { name: '厨卫电器', kinds: ['花洒', '油烟机', '燃气灶', '浴霸', '晾衣架'] },
+    { name: '智能门锁', kinds: ['智能门锁'] }
+  ];
+  var BIG = {};               // 大类 -> {name,count,kinds:[{name,count}]}
+  var BIGLIST = [];           // 大类列表（按款数降序）
+  var BIGOF = {};             // 小类 -> 大类名
   var S = { cart: load('hmj_cart', []), favs: load('hmj_favs', []) };
   var LS = { sec: null, shown: 0 };
   var LK = { kind: null, shown: 0 };
@@ -64,6 +82,28 @@
         return (a.sec - b.sec) || (a.page - b.page) || ((a.cell || 0) - (b.cell || 0));
       });
     });
+    var kmap = {};
+    (D.kinds || []).forEach(function (k) { kmap[k.name] = k.count; });
+    BIGS.forEach(function (b) {
+      var ks = b.kinds.map(function (n) { return { name: n, count: kmap[n] || 0 }; })
+        .filter(function (k) { return k.count > 0; })
+        .sort(function (x, y) { return y.count - x.count; });
+      if (!ks.length) return;
+      var tot = ks.reduce(function (n, k) { return n + k.count; }, 0);
+      BIG[b.name] = { name: b.name, count: tot, kinds: ks };
+      BIGLIST.push(BIG[b.name]);
+      ks.forEach(function (k) { BIGOF[k.name] = b.name; });
+    });
+    BIGLIST.sort(function (a, b) { return b.count - a.count; });
+    /* 大类合成一份「全部商品」清单，供大类页的「看全部」用 */
+    BIGLIST.forEach(function (bg) {
+      var all = [];
+      bg.kinds.forEach(function (k) { ((KIND[k.name] || {}).prods || []).forEach(function (p) { all.push(p); }); });
+      all.sort(function (x, y) { return (x.sec - y.sec) || (x.page - y.page) || ((x.cell || 0) - (y.cell || 0)); });
+      var ss = {};
+      all.forEach(function (p) { ss[p.sec] = 1; });
+      KIND['@big:' + bg.name] = { name: bg.name, prods: all, secs: ss };
+    });
     (D.pages || []).forEach(function (g) { (SECPAGES[g.sec] = SECPAGES[g.sec] || []).push(g); });
     Object.keys(SECPAGES).forEach(function (k) { SECPAGES[k].sort(function (a, b) { return a.page - b.page; }); });
     Object.keys(SECPROD).forEach(function (k) {
@@ -83,7 +123,7 @@
       '<h1>' + esc(title) + '</h1>' + (sub ? '<div class="sub">' + esc(sub) + '</div>' : '') + '</div>';
   }
   function brandbar() {
-    return '<div class="brandbar"><div class="logo">' + BRAND + '<small>新派照明 · 现货图册</small></div>' +
+    return '<div class="brandbar"><a class="logo" href="#/home"><img src="assets/logo.svg" alt="' + esc(BRAND) + '"><small>新派照明 · 现货图册</small></a>' +
       '<form class="search" data-act="searchform"><input id="q" name="q" placeholder="搜型号 / 名称，如 晶韵-300" autocomplete="off">' +
       '<button type="submit">搜</button></form></div>';
   }
@@ -129,6 +169,11 @@
     if (seg[0] === 'home' || h === '') return viewHome();
     if (seg[0] === 'category') return viewCategory();
     if (seg[0] === 'cat') return viewCat(decodeURIComponent(seg[1] || ''));
+    if (seg[0] === 'big') {
+      var bnm = decodeURIComponent(seg[1] || '');
+      if (seg[2] === 'all') return viewKind('@big:' + bnm);
+      return viewBig(bnm);
+    }
     if (seg[0] === 'kind') return viewKind(decodeURIComponent(seg.slice(1).join('/') || ''));
     if (seg[0] === 'sec') return viewSec(decodeURIComponent(seg[1] || ''), seg[2] === 'album');
     if (seg[0] === 'p') return viewDetail(decodeURIComponent(seg[1] || ''));
@@ -151,18 +196,20 @@
     hot.sort(function (a, b) { return b.count - a.count; });
     hot = hot.slice(0, 3);
     var html = brandbar() +
-      '<div class="hero"><h2>' + esc(D.brand || BRAND + '·新派照明') + '</h2>' +
-      '<p>全部商品按图册分好类，型号、价格、原页都能查到；选中后提交询价，门店核价。</p><p class="demo-tip">商家试看版：功能都能点，提交询价只演示、不会真的发出。</p>' +
+      '<div class="hero">' +
+      '<img class="hlogo" src="assets/logo.svg" alt="' + esc(D.brand || BRAND + '·新派照明') + '">' +
+      '<div class="htag">新派照明 · 品牌灯饰现货</div>' +
+      '<p>全部商品按大类分好，型号、价格、图册原页都能查到；选中后提交询价，门店核价。</p>' +
       '<div class="stats"><div><b>' + fmt(st.products || D.products.length) + '</b><span>款现货</span></div>' +
       '<div><b>' + (st.pages || D.pages.length) + '</b><span>页图册</span></div>' +
-      '<div><b>9</b><span>大类 · ' + (D.categories.reduce(function (n, c) { return n + c.children.length; }, 0)) + ' 专区</span></div></div></div>';
+      '<div><b>' + BIGLIST.length + '</b><span>大类 · ' + (D.categories.reduce(function (n, c) { return n + c.children.length; }, 0)) + ' 专区</span></div></div></div>';
     html += '<div class="sec-title"><h3>商品分类</h3><a href="#/category">全部分类 ›</a></div><div class="cats">';
     D.categories.forEach(function (c) {
       html += '<a class="cat" href="#/cat/' + c.id + '"><b>' + esc(c.name) + '</b>' +
         '<span>' + catMeta(c) + '</span></a>';
     });
     html += '</div>';
-    html += '<div class="sec-title"><h3>按品类选</h3><a href="#/category">全部 ' + (D.kinds || []).length + ' 个品类 ›</a></div>' + kindChips(8);
+    html += '<div class="sec-title"><h3>按大类选</h3><a href="#/category">全部分类 ›</a></div>' + bigGrid();
     html += '<div class="sec-title"><h3>热门专区</h3><a href="#/album">按图册翻 ›</a></div><div class="hot">';
     hot.forEach(function (z) {
       var ps = SECPROD[z.id] || [];
@@ -181,8 +228,9 @@
   /* ---------- 分类（9 大类 → 30 专区） ---------- */
   function viewCategory() {
     setTab('category');
-    var html = brandbar() + hd('全部分类', D.products.length + ' 款 · ' + D.categories.length + ' 大类');
-    html += '<div class="gcat"><h3>按品类选<span class="cnt">' + (D.kinds || []).length + ' 个品类，共 ' + fmt(D.products.length) + ' 款</span></h3>' + kindChips() + '</div>';
+    var html = brandbar() + hd('全部分类', fmt(D.products.length) + ' 款 · ' + BIGLIST.length + ' 大类');
+    html += '<div class="sec-title"><h3>按大类选</h3><span class="cnt">点大类，进去再分小类</span></div>' + bigGrid();
+    html += '<div class="sec-title"><h3>按图册专区</h3><a href="#/album">翻图册原页 ›</a></div>';
     D.categories.forEach(function (c) {
       html += '<div class="gcat"><h3>' + esc(c.name) + '<span class="cnt">' + catMetaTxt(c) + '</span></h3>';
       html += '<div class="zlist">';
@@ -212,15 +260,30 @@
     app.innerHTML = html;
   }
 
-  /* ---------- 品类（32 个，客户视角） ---------- */
-  function kindChips(max) {
-    var arr = (D.kinds || []).slice();
-    if (max && arr.length > max) arr = arr.slice(0, max);
-    var h = '<div class="kchips">';
-    arr.forEach(function (k) {
-      h += '<a class="kchip" href="#/kind/' + encodeURIComponent(k.name) + '">' + esc(k.name) + '<i>' + fmt(k.count) + '</i></a>';
+  /* ---------- 大类（12 个，客户视角）→ 小类 ---------- */
+  function bigGrid() {
+    var h = '<div class="bgrid">';
+    BIGLIST.forEach(function (b) {
+      h += '<a class="bcard" href="#/big/' + encodeURIComponent(b.name) + '"><b>' + esc(b.name) + '</b>' +
+        '<span>' + fmt(b.count) + ' 款' + (b.kinds.length > 1 ? ' · ' + b.kinds.length + ' 个小类' : '') + '</span></a>';
     });
     return h + '</div>';
+  }
+
+  function viewBig(name) {
+    var b = BIG[name];
+    if (!b) { location.hash = '#/category'; return; }
+    if (b.kinds.length === 1) { location.hash = '#/kind/' + encodeURIComponent(b.kinds[0].name); return; }
+    setTab('category');
+    var html = hd(b.name, fmt(b.count) + ' 款 · ' + b.kinds.length + ' 个小类', true) +
+      '<div class="count">先选小类，进去看全部商品</div><div class="sgrid">';
+    b.kinds.forEach(function (k) {
+      html += '<a class="scard" href="#/kind/' + encodeURIComponent(k.name) + '"><b>' + esc(k.name) + '</b>' +
+        '<span>' + fmt(k.count) + ' 款</span></a>';
+    });
+    html += '</div>';
+    html += '<a class="more" href="#/big/' + encodeURIComponent(b.name) + '/all">看全部 ' + fmt(b.count) + ' 款 ›</a>';
+    app.innerHTML = html;
   }
 
   function viewKind(k) {
@@ -228,7 +291,12 @@
     if (!kk) { location.hash = '#/category'; return; }
     setTab('category');
     LK = { kind: k, shown: 0, sort: 'album' };
-    var html = hd(k, fmt(kk.prods.length) + ' 款 · 来自 ' + Object.keys(kk.secs).length + ' 个专区', true);
+    var isBig = k.slice(0, 5) === '@big:';
+    var bgn = isBig ? k.slice(5) : null;
+    var html = hd(isBig ? bgn + ' · 全部' : k, fmt(kk.prods.length) + ' 款 · 来自 ' + Object.keys(kk.secs).length + ' 个专区', true);
+    if (isBig) html += '<div class="kpath">大类 <a href="#/big/' + encodeURIComponent(bgn) + '">' + esc(bgn) + '</a> › 全部商品</div>';
+    var par = !isBig && BIGOF[k] && BIG[BIGOF[k]] && BIG[BIGOF[k]].kinds.length > 1 ? BIGOF[k] : null;
+    if (par) html += '<div class="kpath">大类 <a href="#/big/' + encodeURIComponent(par) + '">' + esc(par) + '</a> › ' + esc(k) + '</div>';
     html += '<div class="kchips ksort"><button class="kchip on" data-act="ksort" data-v="album">图册顺序</button>' +
       '<button class="kchip" data-act="ksort" data-v="price">价格从低到高</button></div>' +
       '<div class="count" id="khint">按图册顺序；点开看型号、规格与图册原页</div>' +

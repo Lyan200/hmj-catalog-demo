@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 236 96" width="236" height="96" role="img" aria-label="花木匠">
+  <defs>
+    <linearGradient id="hmjg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFC44D"/>
+      <stop offset=".55" stop-color="#F79A22"/>
+      <stop offset="1" stop-color="#E9740F"/>
+    </linearGradient>
+  </defs>
+  <g font-family="PingFang SC,Hiragino Sans GB,Noto Sans CJK SC,Microsoft YaHei,sans-serif"
+     font-size="64" font-weight="900" letter-spacing="2">
+    <text x="8" y="68" fill="#ffffff" stroke="#ffffff" stroke-width="12" stroke-linejoin="round" paint-order="stroke">花木匠</text>
+    <text x="8" y="68" fill="url(#hmjg)">花木匠</text>
+  </g>
+  <text x="211" y="30" font-family="PingFang SC,Hiragino Sans GB,Microsoft YaHei,sans-serif"
+        font-size="17" font-weight="700" fill="#ffffff" stroke="#ffffff" stroke-width="3" stroke-linejoin="round">®</text>
+  <text x="211" y="30" font-family="PingFang SC,Hiragino Sans GB,Microsoft YaHei,sans-serif"
+        font-size="17" font-weight="700" fill="#E9740F">®</text>
+</svg>

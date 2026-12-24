@@ -12,13 +12,16 @@ img{display:block;max-width:100%}
 .hd .sub{font-size:12px;color:#7b8798}
 .brandbar{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,#f4f6f9 70%,rgba(244,246,249,0));
   padding:10px 0 8px;display:flex;align-items:center;gap:10px}
-.brandbar .logo{font-weight:800;color:#1f3a5f;font-size:16px;letter-spacing:.5px;white-space:nowrap}
-.brandbar .logo small{display:block;font-size:10px;color:#8a96a6;font-weight:500;letter-spacing:0}
+.brandbar .logo{display:block;flex:0 0 auto;line-height:0}
+.brandbar .logo img{width:78px;height:auto;display:block}
+.brandbar .logo small{display:block;font-size:9.5px;color:#8a96a6;font-weight:500;letter-spacing:0;line-height:1.5;margin-top:1px}
 .search{flex:1;display:flex;align-items:center;background:#fff;border-radius:12px;padding:0 10px;
   box-shadow:0 1px 4px rgba(20,40,80,.08);height:38px}
 .search input{border:0;outline:0;flex:1;font-size:14px;background:transparent;min-width:0}
 .search button{border:0;background:#1f3a5f;color:#fff;border-radius:9px;height:28px;padding:0 12px;font-size:13px;cursor:pointer}
 .hero{background:linear-gradient(135deg,#1f3a5f,#2f5f8f);color:#fff;border-radius:16px;padding:16px;margin:4px 0 14px}
+.hero .hlogo{width:150px;height:auto;display:block;margin:0 0 6px}
+.hero .htag{font-size:12px;color:#cfe0f2;letter-spacing:1px;margin-bottom:8px}
 .hero h2{margin:0 0 6px;font-size:20px}
 .hero p{margin:0;color:#cfe0f2;font-size:12.5px}
 .hero .stats{display:flex;gap:14px;margin-top:12px}
@@ -28,11 +31,12 @@ img{display:block;max-width:100%}
 .sec-title h3{margin:0;font-size:15px}
 .sec-title a{font-size:12px;color:#4a6b93}
 .cats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.cat{background:#fff;border-radius:14px;padding:12px 10px;box-shadow:0 1px 4px rgba(20,40,80,.07);display:block;min-height:78px}
-.cat b{display:block;font-size:14px;line-height:1.25}
-.cat span{display:block;margin-top:6px;font-size:11px;color:#7b8798}
+.cat{background:#fff;border-radius:14px;padding:12px 10px;box-shadow:0 1px 4px rgba(20,40,80,.07);
+  display:flex;flex-direction:column;justify-content:space-between;min-height:92px}
+.cat b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  font-size:13.5px;line-height:1.3}
+.cat span{display:block;margin-top:8px;font-size:11px;color:#7b8798}
 .cat em{font-style:normal;color:#1f3a5f;font-weight:700}
-.cat:nth-child(1){grid-column:span 2}
 .hot{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .hot .z{background:#fff;border-radius:14px;padding:12px;box-shadow:0 1px 4px rgba(20,40,80,.07)}
 .hot .z b{font-size:13.5px;display:block;line-height:1.3}
@@ -122,8 +126,26 @@ img{display:block;max-width:100%}
 #tabbar .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:15px;height:15px;line-height:15px;
   background:#c0392b;color:#fff;border-radius:8px;font-size:9.5px;padding:0 3px}
 @media (max-width:430px){.hd .sub{display:none}}
-@media (min-width:560px){.cats{grid-template-columns:repeat(4,1fr)}.grid2{grid-template-columns:repeat(3,1fr)}}
-/* 品类标签（32 个品类，客户视角选灯） */
+@media (min-width:560px){.bgrid,.sgrid{grid-template-columns:repeat(4,1fr)}.grid2{grid-template-columns:repeat(3,1fr)}}
+/* 大类（12 个，客户视角先选大类） */
+.bgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.bcard{background:#fff;border-radius:14px;padding:12px 10px;box-shadow:0 1px 4px rgba(20,40,80,.07);
+  display:flex;flex-direction:column;justify-content:space-between;min-height:78px}
+.bcard b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  font-size:14px;line-height:1.3;color:#1f3a5f}
+.bcard span{display:block;margin-top:8px;font-size:11px;color:#7b8798;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+/* 小类（大类里面） */
+.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.scard{background:#fff;border-radius:12px;padding:14px 8px;text-align:center;
+  box-shadow:0 1px 4px rgba(20,40,80,.07);display:flex;flex-direction:column;justify-content:space-between;min-height:70px}
+.scard b{font-size:13.5px;line-height:1.3;color:#1f3a5f;display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden}
+.scard span{display:block;margin-top:6px;font-size:11px;color:#7b8798}
+.kpath{font-size:12px;color:#7b8798;margin:0 2px 8px}
+.kpath a{color:#1f3a5f;font-weight:600}
+.sec-title .cnt{font-size:11.5px;color:#7b8798;font-weight:400}
+/* 品类标签（客户视角选灯） */
 .kchips{display:flex;flex-wrap:wrap;gap:8px}
 .kchip{display:inline-flex;align-items:center;gap:5px;background:#fff;border-radius:12px;padding:8px 11px;
   font-size:13px;color:#1d2733;box-shadow:0 1px 4px rgba(20,40,80,.07)}
@@ -131,8 +153,7 @@ img{display:block;max-width:100%}
 .kchip:active{background:#eaf0f7}
 /* 品类页排序开关 */
 .ksort{margin:2px 0 8px}
+.ksort .kchip{flex:1;justify-content:center}
 .kchip.on{background:#1f3f7a;color:#fff;border-color:#1f3f7a}
 .kchip.on i{color:#cfe0f7}
 button.kchip{font:inherit;border:1px solid #dfe6ef}
-
-.demo-tip{margin:8px 0 0;font-size:12px;color:#cfe0f7;opacity:.85}
