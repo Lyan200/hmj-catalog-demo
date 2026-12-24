@@ -20,13 +20,16 @@ img{display:block;max-width:100%}
 .search input{border:0;outline:0;flex:1;font-size:14px;background:transparent;min-width:0}
 .search button{border:0;background:#1f3a5f;color:#fff;border-radius:9px;height:28px;padding:0 12px;font-size:13px;cursor:pointer}
 .hero{background:linear-gradient(135deg,#1f3a5f,#2f5f8f);color:#fff;border-radius:16px;padding:16px;margin:4px 0 14px}
-.hero .hlogo{width:150px;height:auto;display:block;margin:0 0 6px}
-.hero .htag{font-size:12px;color:#cfe0f2;letter-spacing:1px;margin-bottom:8px}
-.hero h2{margin:0 0 6px;font-size:20px}
-.hero p{margin:0;color:#cfe0f2;font-size:12.5px}
-.hero .stats{display:flex;gap:14px;margin-top:12px}
-.hero .stats b{font-size:18px;display:block}
-.hero .stats span{font-size:11px;color:#bcd2e8}
+.hero .hrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hero .hrow h1{margin:0;font-size:23px;font-weight:800;letter-spacing:1.5px;line-height:1.2;text-shadow:0 1px 2px rgba(0,0,0,.18)}
+.hero .hlogo{width:112px;height:auto;display:block;flex:0 0 auto}
+.hero .htag{font-size:12px;color:#cfe0f2;letter-spacing:1px;margin:6px 0 0}
+.hero .hbadge{display:flex;gap:12px;margin:14px 0 0}
+.hero .hbadge div{width:78px;height:78px;border:1.5px solid rgba(255,255,255,.55);border-radius:50%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 4px;box-sizing:border-box}
+.hero .hbadge b{font-size:15px;line-height:1.1;display:block}
+.hero .hbadge span{font-size:9.5px;line-height:1.2;color:#dbe8f6;margin-top:3px;display:block}
+.hero .hstat{margin-top:12px;font-size:11.5px;color:#bcd2e8;letter-spacing:.3px}
 .sec-title{display:flex;align-items:baseline;justify-content:space-between;margin:16px 2px 8px}
 .sec-title h3{margin:0;font-size:15px}
 .sec-title a{font-size:12px;color:#4a6b93}
@@ -60,6 +63,9 @@ img{display:block;max-width:100%}
 .card{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 4px rgba(20,40,80,.07);display:flex;flex-direction:column}
 .card .im{position:relative;aspect-ratio:1/1;background:#eef1f5}
 .card .im img{width:100%;height:100%;object-fit:cover}
+/* 灯带/线条灯的图是型材规格卡，横长条：整张显示，别裁掉两头 */
+.card .im.sheet{background:#fff}
+.card .im.sheet img{object-fit:cover}
 .card .bd{padding:8px 10px 10px;display:flex;flex-direction:column;gap:3px;flex:1}
 .card .nm{font-size:13px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .card .md{font-size:11px;color:#7b8798}
@@ -178,3 +184,5 @@ button.kchip{font:inherit;border:1px solid #dfe6ef}
 @media (min-width:560px){.grid2{grid-template-columns:repeat(3,1fr)}.kgrid{grid-template-columns:repeat(4,1fr)}
   .rail{flex-basis:110px;width:110px}.king{grid-template-columns:repeat(6,1fr)}}
 @media (min-width:820px){.kgrid{grid-template-columns:repeat(5,1fr)}.king{grid-template-columns:repeat(6,1fr)}}
+/* 横长条规格图（灯带/线条灯）在格子里整张显示 */
+.kitem img.sheet,.king img.sheet{object-fit:contain;background:#fff;padding:0}

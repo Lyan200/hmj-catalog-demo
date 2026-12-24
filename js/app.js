@@ -156,7 +156,7 @@
     if (p.model == null) modelLine = '<div class="md">无型号 · 按图款询价</div>';
     else if (p.name.indexOf(p.model) < 0) modelLine = '<div class="md">型号 ' + esc(p.model) + '</div>';
     return '<a class="card" href="#/p/' + p.id + '">' +
-      '<div class="im"><img loading="lazy" src="' + p.thumb + '" alt="' + esc(p.name) + '">' + favBtn(p) + '</div>' +
+      '<div class="im' + (isSheet(p.kind) ? ' sheet' : '') + '"><img loading="lazy" src="' + p.thumb + '" alt="' + esc(p.name) + '">' + favBtn(p) + '</div>' +
       '<div class="bd"><div class="nm">' + esc(p.name) + '</div>' + modelLine +
       (p.desc ? '<div class="ds">' + esc(p.desc) + '</div>' : '') +
       '<div class="pr' + (p.price == null ? ' q' : '') + '">' + priceTxt(p) + '</div></div></a>';
@@ -218,12 +218,14 @@
     hot = hot.slice(0, 3);
     var html = brandbar() +
       '<div class="hero">' +
-      '<img class="hlogo" src="assets/logo.svg" alt="' + esc(D.brand || BRAND + '·新派照明') + '">' +
-      '<div class="htag">新派照明 · 品牌灯饰现货</div>' +
-      '<p>全部商品按大类分好，型号、价格、图册原页都能查到；选中后提交询价，门店核价。</p>' +
-      '<div class="stats"><div><b>' + fmt(st.products || D.products.length) + '</b><span>款现货</span></div>' +
-      '<div><b>' + (st.pages || D.pages.length) + '</b><span>页图册</span></div>' +
-      '<div><b>' + BIGLIST.length + '</b><span>大类 · ' + (D.categories.reduce(function (n, c) { return n + c.children.length; }, 0)) + ' 专区</span></div></div></div>';
+      '<div class="hrow"><h1>品牌灯饰现货</h1>' +
+      '<img class="hlogo" src="assets/logo.svg" alt="' + esc(D.brand || BRAND + '·新派照明') + '"></div>' +
+      '<div class="htag">新派照明 · 江山欧派旗下品牌</div>' +
+      '<div class="hbadge"><div><b>3000+</b><span>现货产品</span></div>' +
+      '<div><b>50+</b><span>灯饰品类</span></div>' +
+      '<div><b>24H</b><span>发货 · 现货供应</span></div></div>' +
+      '<div class="hstat">全册 ' + fmt(st.products || D.products.length) + ' 款 · ' + (st.pages || D.pages.length) + ' 页图册 · ' +
+      BIGLIST.length + ' 大类 ' + (D.categories.reduce(function (n, c) { return n + c.children.length; }, 0)) + ' 专区</div></div>';
     html += '<div class="sec-title"><h3>按大类选灯</h3><a href="#/category">全部分类 ›</a></div>' + kingGrid();
     html += '<div class="sec-title"><h3>热门专区</h3><a href="#/album">按图册翻 ›</a></div><div class="hot">';
     hot.forEach(function (z) {
@@ -254,6 +256,9 @@
     app.innerHTML = html;
   }
 
+  /* 灯带/线条灯的图是横长条规格卡 */
+  function isSheet(kind) { return kind === '灯带' || kind === '线条灯'; }
+
   /* 商品名去掉品类前缀，只留能区分的那一截（图册号/型号） */
   function nmTail(p) {
     var s = p.name || '';
@@ -267,7 +272,7 @@
     b.kinds.forEach(function (k) {
       var kk = KIND[k.name] || {};
       h += '<a class="kitem" href="#/kind/' + encodeURIComponent(k.name) + '">' +
-        (kk.cover ? '<img loading="lazy" src="' + kk.cover + '" alt="' + esc(k.name) + '">' : '<i></i>') +
+        (kk.cover ? '<img class="' + (isSheet(k.name) ? 'sheet' : '') + '" loading="lazy" src="' + kk.cover + '" alt="' + esc(k.name) + '">' : '<i></i>') +
         '<b>' + esc(k.name) + '</b><span>' + fmt(k.count) + ' 款</span></a>';
     });
     h += '</div>';
@@ -298,7 +303,7 @@
     BIGLIST.forEach(function (b) {
       var cov = (KIND[b.kinds[0].name] || {}).cover || '';
       h += '<a href="#/category/' + encodeURIComponent(b.name) + '">' +
-        (cov ? '<img loading="lazy" src="' + cov + '" alt="' + esc(b.name) + '">' : '<i></i>') +
+        (cov ? '<img class="' + (isSheet(b.kinds[0].name) ? 'sheet' : '') + '" loading="lazy" src="' + cov + '" alt="' + esc(b.name) + '">' : '<i></i>') +
         '<b>' + esc(b.short || b.name) + '</b><span>' + fmt(b.count) + '</span></a>';
     });
     return h + '</div>';
