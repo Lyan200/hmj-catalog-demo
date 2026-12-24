@@ -14,6 +14,7 @@
   var CAT = {};               // group -> {id,name,count,children}
   var SECPROD = {};           // sec -> [products]
   var SECPAGES = {};          // sec -> [pages]
+  var SECKIND = {};           // sec -> [{name,count,cover}]
   var KIND = {};              // 品类 -> {name, prods:[], secs:{}}
   var HAY = {};               // id -> 检索串
   /* 大类 → 小类（客户视角：先看大类，进去再点小类） */
@@ -130,6 +131,18 @@
     Object.keys(SECPROD).forEach(function (k) {
       SECPROD[k].sort(function (a, b) { return (a.page - b.page) || ((a.cell || 0) - (b.cell || 0)); });
     });
+    /* 每个专区内有哪些小类（品类）、各多少款、封面用第一张 */
+    Object.keys(SECPROD).forEach(function (sid) {
+      var m = {}, arr = [];
+      SECPROD[sid].forEach(function (p) {
+        if (!p.kind) return;
+        if (!m[p.kind]) { m[p.kind] = { name: p.kind, count: 0, cover: '' }; arr.push(m[p.kind]); }
+        m[p.kind].count++;
+        if (!m[p.kind].cover) m[p.kind].cover = p.thumb;
+      });
+      arr.sort(function (a, b) { return b.count - a.count; });
+      SECKIND[sid] = arr;
+    });
     D.categories.forEach(function (c) {
       CAT[c.id] = c;
       c.children.forEach(function (z) {
@@ -189,6 +202,7 @@
     setTab('');
     if (seg[0] === 'home' || h === '') return viewHome();
     if (seg[0] === 'category') return viewCategory(decodeURIComponent(seg[1] || ''));
+    if (seg[0] === 'sk') return viewSecKinds(decodeURIComponent(seg[1] || ''), decodeURIComponent(seg[2] || ''));
     if (seg[0] === 'cat') return viewCat(decodeURIComponent(seg[1] || ''));
     if (seg[0] === 'big') {
       var bnm = decodeURIComponent(seg[1] || '');
@@ -243,16 +257,78 @@
   function nextSecOf(g) { var c = CAT[g]; return c && c.children[0] ? c.children[0].id : ''; }
 
   /* ---------- 分类（9 大类 → 30 专区） ---------- */
-  /* 分类页：左边一级大类竖栏 + 右边二级小类格子（淘宝/京东同款结构） */
+  /* 分类第一级：品牌 / 专区（点进去再是小类） */
   function viewCategory(sel) {
     setTab('category');
+    var html = brandbar() + cswitch(sel);
+    if (!sel) {
+      html += '<div class="sec-title"><h3>品牌 · 专区</h3><span class="cnt">' +
+        (D.categories.reduce(function (n, c) { return n + c.children.length; }, 0)) + ' 个专区 · 点进去看小类</span></div>';
+      html += '<div class="zgrid">';
+      D.categories.forEach(function (c) {
+        c.children.forEach(function (z) {
+          if (!z.count) return;
+          var ps = SECPROD[z.id] || [], cover = ps[0] ? ps[0].thumb : '';
+          html += '<a class="zitem" href="#/sk/' + z.id + '">' +
+            (cover ? '<img loading="lazy" src="' + cover + '" alt="' + esc(z.name) + '">' : '<i></i>') +
+            '<b>' + esc(z.name.replace(/^品牌-/, '')) + '</b><span>' + z.pages + ' 页 · ' + fmt(z.count) + ' 款</span></a>';
+        });
+      });
+      html += '</div>';
+      app.innerHTML = html;
+      return;
+    }
     var b = BIG[sel] || BIGLIST[0];
-    var html = brandbar() + '<div class="dwrap"><div class="rail" id="rail">';
+    html += '<div class="dwrap"><div class="rail" id="rail">';
     BIGLIST.forEach(function (x) {
       html += '<a class="' + (x.name === b.name ? 'on' : '') + '" href="#/category/' + encodeURIComponent(x.name) + '">' +
         esc(x.short || x.name) + '</a>';
     });
     html += '</div><div class="pane">' + kindPane(b) + '</div></div>';
+    app.innerHTML = html;
+  }
+
+  function cswitch(sel) {
+    var zone = !sel || sel === 'sec';
+    return '<div class="csw">' +
+      '<a class="' + (zone ? 'on' : '') + '" href="#/category">品牌 · 专区</a>' +
+      '<a class="' + (zone ? '' : 'on') + '" href="#/category/' + encodeURIComponent((BIGLIST[0] || {}).name || '吸顶灯') + '">灯具类型</a></div>';
+  }
+
+  /* 专区 → 小类格子 */
+  function viewSecKinds(secId, kindName) {
+    if (kindName) return viewKind(kindName, secId);
+    var z = SEC[secId];
+    if (!z) { location.hash = '#/category'; return; }
+    setTab('category');
+    var ks = SECKIND[secId] || [];
+    var html = brandbar() + cswitch('sec');
+    html += hd(z.name.replace(/^品牌-/, ''), z.pages + ' 页 · ' + fmt(z.count) + ' 款 · ' + ks.length + ' 个小类', true);
+    html += '<div class="kpath">分类 <a href="#/category">品牌 · 专区</a> › ' + esc(z.name.replace(/^品牌-/, '')) + '</div>';
+    html += '<div class="kgrid kgsec">';
+    ks.forEach(function (k) {
+      html += '<a class="kitem" href="#/sk/' + secId + '/' + encodeURIComponent(k.name) + '">' +
+        (k.cover ? '<img loading="lazy" src="' + k.cover + '" alt="' + esc(k.name) + '">' : '<i></i>') +
+        '<b>' + esc(k.name) + '</b><span>' + fmt(k.count) + ' 款</span></a>';
+    });
+    html += '</div>';
+    html += '<a class="kall" href="#/sec/' + secId + '">看全部 ' + fmt(z.count) + ' 款 ›</a>';
+    if (ks.length <= 2) {
+      var ap = SECPROD[secId] || [];
+      var shown = ap.filter(function (p) { return p.price != null; }).slice(0, 6);
+      if (shown.length < 6) {
+        ap.forEach(function (p) { if (shown.length < 6 && shown.indexOf(p) < 0) shown.push(p); });
+      }
+      if (shown.length) {
+        html += '<div class="ph ph2"><h3>热门款</h3><span>先看几款</span></div><div class="kgrid">';
+        shown.forEach(function (p) {
+          html += '<a class="kitem" href="#/p/' + p.id + '"><img class="' + (isSheet(p.kind) ? 'sheet' : '') + '" loading="lazy" src="' + p.thumb + '" alt="' + esc(p.name) + '">' +
+            '<b>' + esc(p.model || nmTail(p)) + '</b><span class="kp' + (p.price == null ? ' kq' : '') + '">' + priceTxt(p) + '</span></a>';
+        });
+        html += '</div>';
+      }
+    }
+    html += '<div class="pfoot"><a href="#/album/' + secId + '">按图册翻原页 ›</a></div>';
     app.innerHTML = html;
   }
 
@@ -330,14 +406,17 @@
     location.hash = '#/category/' + encodeURIComponent(name);
   }
 
-  function viewKind(k) {
+  function viewKind(k, sec) {
     var kk = KIND[k];
     if (!kk) { location.hash = '#/category'; return; }
     setTab('category');
-    LK = { kind: k, shown: 0, sort: 'album' };
+    LK = { kind: k, shown: 0, sort: 'album', sec: sec || '' };
     var isBig = k.slice(0, 5) === '@big:';
     var bgn = isBig ? k.slice(5) : null;
-    var html = hd(isBig ? bgn + ' · 全部' : k, fmt(kk.prods.length) + ' 款 · 来自 ' + Object.keys(kk.secs).length + ' 个专区', true);
+    var sn = LK.sec && SEC[LK.sec] ? SEC[LK.sec].name.replace(/^品牌-/, '') : '';
+    var nl = LK.sec ? (SECPROD[LK.sec] || []).filter(function (p) { return p.kind === k; }).length : kk.prods.length;
+    var html = hd(isBig ? bgn + ' · 全部' : k, fmt(nl) + ' 款' + (sn ? ' · ' + sn : ' · 来自 ' + Object.keys(kk.secs).length + ' 个专区'), true);
+    if (sn) html += '<div class="kpath">分类 <a href="#/category">品牌 · 专区</a> › <a href="#/sk/' + LK.sec + '">' + esc(sn) + '</a> › ' + esc(k) + '</div>';
     if (isBig) html += '<div class="kpath">大类 <a href="#/big/' + encodeURIComponent(bgn) + '">' + esc(bgn) + '</a> › 全部商品</div>';
     var par = !isBig && BIGOF[k] ? BIGOF[k] : null;
     if (par) html += '<div class="kpath">大类 <a href="#/category/' + encodeURIComponent(par) + '">' + esc(par) + '</a> › ' + esc(k) + '</div>';
@@ -355,8 +434,10 @@
   }
   function kindList() {
     var kk = KIND[LK.kind]; if (!kk) return [];
-    if (LK.sort !== 'price') return kk.prods;
-    return kk.prods.slice().sort(function (a, b) {
+    var src = kk.prods;
+    if (LK.sec) src = src.filter(function (p) { return p.sec === LK.sec; });
+    if (LK.sort !== 'price') return src;
+    return src.slice().sort(function (a, b) {
       var pa = a.price == null ? 1e9 : a.price, pb = b.price == null ? 1e9 : b.price;
       return pa - pb;
     });

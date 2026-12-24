@@ -186,3 +186,15 @@ button.kchip{font:inherit;border:1px solid #dfe6ef}
 @media (min-width:820px){.kgrid{grid-template-columns:repeat(5,1fr)}.king{grid-template-columns:repeat(6,1fr)}}
 /* 横长条规格图（灯带/线条灯）在格子里整张显示 */
 .kitem img.sheet,.king img.sheet{object-fit:contain;background:#fff;padding:0}
+/* 分类第一级：品牌 / 专区 三列网格（对齐门店图册目录的样子） */
+.csw{display:flex;gap:8px;margin:2px 0 10px}
+.csw a{flex:1;text-align:center;height:34px;line-height:34px;border-radius:10px;background:#fff;color:#5b6b82;
+  font-size:13px;border:1px solid #e6ecf3}
+.csw a.on{background:#1f3f7a;color:#fff;border-color:#1f3f7a;font-weight:600}
+.zgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px;background:#fff;border-radius:16px;
+  padding:16px 10px;box-shadow:0 1px 4px rgba(20,40,80,.07)}
+.zitem{text-align:center;min-width:0}
+.zitem img,.zitem i{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:10px;background:#eef1f5;display:block}
+.zitem b{display:block;font-size:11.5px;line-height:1.35;margin-top:7px;color:#1d2733;height:2.7em;overflow:hidden}
+.zitem span{display:block;font-size:10px;color:#9aa7b6;margin-top:3px}
+@media (min-width:560px){.zgrid{grid-template-columns:repeat(4,1fr)}}
