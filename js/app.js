@@ -7,6 +7,8 @@
   'use strict';
 
   var BRAND = '花木匠';
+  var IMGV = '241224f';       // 图片版本号：重切图片后改这里，客户手机才会拉到新图
+  function th(u) { return u ? (u.indexOf('?') < 0 ? u + '?v=' + IMGV : u) : u; }
   var PAGE = 40;              // 每次渲染条数（不全量渲染 3035 条）
   var D = null;
   var MAP = {};               // id -> product
@@ -65,7 +67,7 @@
   function priceTxt(p) { return p.price != null ? '¥' + fmt(p.price) : '询价'; }
 
   /* ---------- 启动 ---------- */
-  fetch('data/catalog.json').then(function (r) { return r.json(); }).then(function (d) {
+  fetch('data/catalog.json?v=' + IMGV).then(function (r) { return r.json(); }).then(function (d) {
     D = d;
     buildIndex();
     window.addEventListener('hashchange', render);
@@ -169,7 +171,7 @@
     if (p.model == null) modelLine = '<div class="md">无型号 · 按图款询价</div>';
     else if (p.name.indexOf(p.model) < 0) modelLine = '<div class="md">型号 ' + esc(p.model) + '</div>';
     return '<a class="card" href="#/p/' + p.id + '">' +
-      '<div class="im' + (isSheet(p.kind) ? ' sheet' : '') + '"><img loading="lazy" src="' + p.thumb + '" alt="' + esc(p.name) + '">' + favBtn(p) + '</div>' +
+      '<div class="im' + (isSheet(p.kind) ? ' sheet' : '') + '"><img loading="lazy" src="' + th(p.thumb) + '" alt="' + esc(p.name) + '">' + favBtn(p) + '</div>' +
       '<div class="bd"><div class="nm">' + esc(p.name) + '</div>' + modelLine +
       (p.desc ? '<div class="ds">' + esc(p.desc) + '</div>' : '') +
       '<div class="pr' + (p.price == null ? ' q' : '') + '">' + priceTxt(p) + '</div></div></a>';
@@ -245,7 +247,7 @@
     hot.forEach(function (z) {
       var ps = SECPROD[z.id] || [];
       var cover = ps[0] ? ps[0].thumb : '';
-      html += '<a class="z" href="#/sec/' + z.id + '">' + (cover ? '<img loading="lazy" src="' + cover + '" alt="">' : '') +
+      html += '<a class="z" href="#/sec/' + z.id + '">' + (cover ? '<img loading="lazy" src="' + th(cover) + '" alt="">' : '') +
         '<b>' + esc(z.name) + '</b><span>' + zoneMeta(z) + '</span></a>';
     });
     html += '</div>';
@@ -270,7 +272,7 @@
           if (!z.count) return;
           var ps = SECPROD[z.id] || [], cover = ps[0] ? ps[0].thumb : '';
           html += '<a class="zitem" href="#/sk/' + z.id + '">' +
-            (cover ? '<img loading="lazy" src="' + cover + '" alt="' + esc(z.name) + '">' : '<i></i>') +
+            (cover ? '<img loading="lazy" src="' + th(cover) + '" alt="' + esc(z.name) + '">' : '<i></i>') +
             '<b>' + esc(z.name.replace(/^品牌-/, '')) + '</b><span>' + z.pages + ' 页 · ' + fmt(z.count) + ' 款</span></a>';
         });
       });
@@ -322,7 +324,7 @@
       if (shown.length) {
         html += '<div class="ph ph2"><h3>热门款</h3><span>先看几款</span></div><div class="kgrid">';
         shown.forEach(function (p) {
-          html += '<a class="kitem" href="#/p/' + p.id + '"><img class="' + (isSheet(p.kind) ? 'sheet' : '') + '" loading="lazy" src="' + p.thumb + '" alt="' + esc(p.name) + '">' +
+          html += '<a class="kitem" href="#/p/' + p.id + '"><img class="' + (isSheet(p.kind) ? 'sheet' : '') + '" loading="lazy" src="' + th(p.thumb) + '" alt="' + esc(p.name) + '">' +
             '<b>' + esc(p.model || nmTail(p)) + '</b><span class="kp' + (p.price == null ? ' kq' : '') + '">' + priceTxt(p) + '</span></a>';
         });
         html += '</div>';
@@ -348,7 +350,7 @@
     b.kinds.forEach(function (k) {
       var kk = KIND[k.name] || {};
       h += '<a class="kitem" href="#/kind/' + encodeURIComponent(k.name) + '">' +
-        (kk.cover ? '<img class="' + (isSheet(k.name) ? 'sheet' : '') + '" loading="lazy" src="' + kk.cover + '" alt="' + esc(k.name) + '">' : '<i></i>') +
+        (kk.cover ? '<img class="' + (isSheet(k.name) ? 'sheet' : '') + '" loading="lazy" src="' + th(kk.cover) + '" alt="' + esc(k.name) + '">' : '<i></i>') +
         '<b>' + esc(k.name) + '</b><span>' + fmt(k.count) + ' 款</span></a>';
     });
     h += '</div>';
@@ -363,7 +365,7 @@
       if (shown.length) {
         h += '<div class="ph ph2"><h3>热门款</h3><span>先看几款</span></div><div class="kgrid">';
         shown.forEach(function (p) {
-          h += '<a class="kitem" href="#/p/' + p.id + '"><img loading="lazy" src="' + p.thumb + '" alt="' + esc(p.name) + '">' +
+          h += '<a class="kitem" href="#/p/' + p.id + '"><img loading="lazy" src="' + th(p.thumb) + '" alt="' + esc(p.name) + '">' +
             '<b>' + esc(p.model || nmTail(p)) + '</b><span class="kp' + (p.price == null ? ' kq' : '') + '">' + priceTxt(p) + '</span></a>';
         });
         h += '</div>';
@@ -379,7 +381,7 @@
     BIGLIST.forEach(function (b) {
       var cov = (KIND[b.kinds[0].name] || {}).cover || '';
       h += '<a href="#/category/' + encodeURIComponent(b.name) + '">' +
-        (cov ? '<img class="' + (isSheet(b.kinds[0].name) ? 'sheet' : '') + '" loading="lazy" src="' + cov + '" alt="' + esc(b.name) + '">' : '<i></i>') +
+        (cov ? '<img class="' + (isSheet(b.kinds[0].name) ? 'sheet' : '') + '" loading="lazy" src="' + th(cov) + '" alt="' + esc(b.name) + '">' : '<i></i>') +
         '<b>' + esc(b.short || b.name) + '</b><span>' + fmt(b.count) + '</span></a>';
     });
     return h + '</div>';
@@ -664,7 +666,7 @@
     if (!list.length) { html += '<div class="empty">询价车是空的<br><span style="font-size:12px">在商品详情点「加入询价车」，价格面议的也能询</span></div>'; app.innerHTML = html; return; }
     list.forEach(function (x) {
       var p = x.p, it = x.it;
-      html += '<div class="cart-it"><div class="im"><img loading="lazy" src="' + p.thumb + '" alt=""></div><div class="bd">' +
+      html += '<div class="cart-it"><div class="im"><img loading="lazy" src="' + th(p.thumb) + '" alt=""></div><div class="bd">' +
         '<div class="nm"><a href="#/p/' + p.id + '">' + esc(p.name) + '</a></div>' +
         '<div class="meta">' + (p.model && p.name.indexOf(p.model) < 0 ? '型号 ' + esc(p.model) + ' · ' : '') + '图册第' + p.page + '页第' + p.cell + '款</div>' +
         '<div class="qty"><button data-act="minus" data-id="' + p.id + '">－</button><span>' + it.qty + '</span>' +
