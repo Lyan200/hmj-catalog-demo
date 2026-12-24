@@ -152,7 +152,7 @@
     hot = hot.slice(0, 3);
     var html = brandbar() +
       '<div class="hero"><h2>' + esc(D.brand || BRAND + '·新派照明') + '</h2>' +
-      '<p>全部商品按图册分好类，型号、价格、原页都能查到；选中后提交询价，门店核价。</p>' +
+      '<p>全部商品按图册分好类，型号、价格、原页都能查到；选中后提交询价，门店核价。</p><p class="demo-tip">商家试看版：功能都能点，提交询价只演示、不会真的发出。</p>' +
       '<div class="stats"><div><b>' + fmt(st.products || D.products.length) + '</b><span>款现货</span></div>' +
       '<div><b>' + (st.pages || D.pages.length) + '</b><span>页图册</span></div>' +
       '<div><b>9</b><span>大类 · ' + (D.categories.reduce(function (n, c) { return n + c.children.length; }, 0)) + ' 专区</span></div></div></div>';
