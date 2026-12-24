@@ -1,0 +1,639 @@
+/* 花木匠·新派照明 —— 全量现货图册 H5（9 一级分类 / 30 专区 / 3035 款 / 507 页图册）
+ * 数据：data/catalog.json（一次 fetch，本地检索）
+ * 交易：只到「提交询价」，无支付；询价车/收藏/询价记录存 localStorage（hmj_cart / hmj_favs / hmj_records / hmj_seq）
+ * 2026-12-24 全量版：替换骨架 40 条演示数据
+ */
+(function () {
+  'use strict';
+
+  var BRAND = '花木匠';
+  var PAGE = 40;              // 每次渲染条数（不全量渲染 3035 条）
+  var D = null;
+  var MAP = {};               // id -> product
+  var SEC = {};               // sec -> {id,name,count,pages,qr,group,groupName}
+  var CAT = {};               // group -> {id,name,count,children}
+  var SECPROD = {};           // sec -> [products]
+  var SECPAGES = {};          // sec -> [pages]
+  var KIND = {};              // 品类 -> {name, prods:[], secs:{}}
+  var HAY = {};               // id -> 检索串
+  var S = { cart: load('hmj_cart', []), favs: load('hmj_favs', []) };
+  var LS = { sec: null, shown: 0 };
+  var LK = { kind: null, shown: 0 };
+  var app = document.getElementById('app');
+  var toastEl = document.getElementById('toast');
+  var io = null;
+
+  function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  function fmt(n) { return Number(n).toLocaleString('zh-CN'); }
+  function toast(t) { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toastEl._t); toastEl._t = setTimeout(function () { toastEl.classList.remove('on'); }, 1600); }
+  function isFav(id) { return S.favs.indexOf(id) >= 0; }
+  function prod(id) { return MAP[id]; }
+  function secOf(p) { return SEC[p.sec] || { name: '', groupName: '' }; }
+  function priceTxt(p) { return p.price != null ? '¥' + fmt(p.price) : '询价'; }
+
+  /* ---------- 启动 ---------- */
+  fetch('data/catalog.json').then(function (r) { return r.json(); }).then(function (d) {
+    D = d;
+    buildIndex();
+    window.addEventListener('hashchange', render);
+    document.addEventListener('click', onClick);
+    document.addEventListener('submit', onSubmit);
+    document.addEventListener('input', onInput);
+    document.addEventListener('change', onChange);
+    render();
+    updateBadge();
+  }).catch(function (e) {
+    app.innerHTML = '<div class="empty">数据加载失败：' + esc(e.message) + '<br>请通过 http://127.0.0.1:8902/ 打开，不要直接双击 html。</div>';
+  });
+
+  function buildIndex() {
+    D.products.forEach(function (p) {
+      MAP[p.id] = p;
+      (SECPROD[p.sec] = SECPROD[p.sec] || []).push(p);
+      HAY[p.id] = ((p.name || '') + ' ' + (p.model || '') + ' ' + (p.desc || '') + ' ' + (p.spec || '')).toLowerCase();
+      if (p.kind) {
+        var kk = KIND[p.kind] = KIND[p.kind] || { name: p.kind, prods: [], secs: {} };
+        kk.prods.push(p); kk.secs[p.sec] = 1;
+      }
+    });
+    Object.keys(KIND).forEach(function (k) {
+      // 默认按图册顺序（同样版式的放一起，像翻画册）；价格排序走「价格从低到高」开关
+      KIND[k].prods.sort(function (a, b) {
+        return (a.sec - b.sec) || (a.page - b.page) || ((a.cell || 0) - (b.cell || 0));
+      });
+    });
+    (D.pages || []).forEach(function (g) { (SECPAGES[g.sec] = SECPAGES[g.sec] || []).push(g); });
+    Object.keys(SECPAGES).forEach(function (k) { SECPAGES[k].sort(function (a, b) { return a.page - b.page; }); });
+    Object.keys(SECPROD).forEach(function (k) {
+      SECPROD[k].sort(function (a, b) { return (a.page - b.page) || ((a.cell || 0) - (b.cell || 0)); });
+    });
+    D.categories.forEach(function (c) {
+      CAT[c.id] = c;
+      c.children.forEach(function (z) {
+        SEC[z.id] = { id: z.id, name: z.name, count: z.count, pages: z.pages, qr: z.qr, group: c.id, groupName: c.name };
+      });
+    });
+  }
+
+  /* ---------- 通用片段 ---------- */
+  function hd(title, sub, back) {
+    return '<div class="hd">' + (back ? '<button class="back" data-act="back" aria-label="返回">‹</button>' : '') +
+      '<h1>' + esc(title) + '</h1>' + (sub ? '<div class="sub">' + esc(sub) + '</div>' : '') + '</div>';
+  }
+  function brandbar() {
+    return '<div class="brandbar"><div class="logo">' + BRAND + '<small>新派照明 · 现货图册</small></div>' +
+      '<form class="search" data-act="searchform"><input id="q" name="q" placeholder="搜型号 / 名称，如 晶韵-300" autocomplete="off">' +
+      '<button type="submit">搜</button></form></div>';
+  }
+  function favBtn(p) {
+    return '<button class="fav" data-act="fav" data-id="' + p.id + '" aria-label="收藏">' + (isFav(p.id) ? '♥' : '♡') + '</button>';
+  }
+  function cardHTML(p) {
+    var modelLine = '';
+    if (p.model == null) modelLine = '<div class="md">无型号 · 按图款询价</div>';
+    else if (p.name.indexOf(p.model) < 0) modelLine = '<div class="md">型号 ' + esc(p.model) + '</div>';
+    return '<a class="card" href="#/p/' + p.id + '">' +
+      '<div class="im"><img loading="lazy" src="' + p.thumb + '" alt="' + esc(p.name) + '">' + favBtn(p) + '</div>' +
+      '<div class="bd"><div class="nm">' + esc(p.name) + '</div>' + modelLine +
+      (p.desc ? '<div class="ds">' + esc(p.desc) + '</div>' : '') +
+      '<div class="pr' + (p.price == null ? ' q' : '') + '">' + priceTxt(p) + '</div></div></a>';
+  }
+  /* 分类卡/专区行的数量文案：0 款的分类改显示资料页数 */
+  function catMeta(c) {
+    if (c.count > 0) return '<em>' + fmt(c.count) + '</em> 款 · ' + c.children.length + ' 专区';
+    var pgs = c.children.reduce(function (n, z) { return n + (z.pages || 0); }, 0);
+    return '<em>' + pgs + '</em> 页资料';
+  }
+  function zoneMeta(z) {
+    return z.count > 0 ? fmt(z.count) + ' 款 · 图册 ' + z.pages + ' 页' : z.pages + ' 页资料';
+  }
+  /* 纯文本版：大类标题右侧/副标题 */
+  function catMetaTxt(c) {
+    if (c.count > 0) return fmt(c.count) + ' 款';
+    return c.children.reduce(function (n, z) { return n + (z.pages || 0); }, 0) + ' 页资料';
+  }
+  function setTab(t) {
+    document.querySelectorAll('#tabbar a').forEach(function (a) { a.classList.toggle('on', a.dataset.tab === t); });
+  }
+
+  /* ---------- 路由 ---------- */
+  function render() {
+    var h = location.hash.replace(/^#\/?/, '') || 'home';
+    var q = h.split('?')[0];
+    var seg = q.split('/');
+    if (io) { io.disconnect(); io = null; }
+    window.scrollTo(0, 0);
+    setTab('');
+    if (seg[0] === 'home' || h === '') return viewHome();
+    if (seg[0] === 'category') return viewCategory();
+    if (seg[0] === 'cat') return viewCat(decodeURIComponent(seg[1] || ''));
+    if (seg[0] === 'kind') return viewKind(decodeURIComponent(seg.slice(1).join('/') || ''));
+    if (seg[0] === 'sec') return viewSec(decodeURIComponent(seg[1] || ''), seg[2] === 'album');
+    if (seg[0] === 'p') return viewDetail(decodeURIComponent(seg[1] || ''));
+    if (seg[0] === 'search') return viewSearch(decodeURIComponent((seg.slice(1).join('/') || '')));
+    if (seg[0] === 'album') return seg.length > 2 ? viewAlbum(decodeURIComponent(seg[1]), parseInt(seg[2], 10)) : viewAlbumIndex();
+    if (seg[0] === 'fav') return viewFav();
+    if (seg[0] === 'cart') return viewCart();
+    location.hash = '#/home';
+  }
+
+  /* ---------- 首页 ---------- */
+  function viewHome() {
+    setTab('home');
+    var st = D.stats || {};
+    var hot = [];
+    ['B', 'C', 'D'].forEach(function (g) {
+      if (!CAT[g]) return;
+      CAT[g].children.forEach(function (z) { hot.push(z); });
+    });
+    hot.sort(function (a, b) { return b.count - a.count; });
+    hot = hot.slice(0, 3);
+    var html = brandbar() +
+      '<div class="hero"><h2>' + esc(D.brand || BRAND + '·新派照明') + '</h2>' +
+      '<p>全部商品按图册分好类，型号、价格、原页都能查到；选中后提交询价，门店核价。</p>' +
+      '<div class="stats"><div><b>' + fmt(st.products || D.products.length) + '</b><span>款现货</span></div>' +
+      '<div><b>' + (st.pages || D.pages.length) + '</b><span>页图册</span></div>' +
+      '<div><b>9</b><span>大类 · ' + (D.categories.reduce(function (n, c) { return n + c.children.length; }, 0)) + ' 专区</span></div></div></div>';
+    html += '<div class="sec-title"><h3>商品分类</h3><a href="#/category">全部分类 ›</a></div><div class="cats">';
+    D.categories.forEach(function (c) {
+      html += '<a class="cat" href="#/cat/' + c.id + '"><b>' + esc(c.name) + '</b>' +
+        '<span>' + catMeta(c) + '</span></a>';
+    });
+    html += '</div>';
+    html += '<div class="sec-title"><h3>按品类选</h3><a href="#/category">全部 ' + (D.kinds || []).length + ' 个品类 ›</a></div>' + kindChips(8);
+    html += '<div class="sec-title"><h3>热门专区</h3><a href="#/album">按图册翻 ›</a></div><div class="hot">';
+    hot.forEach(function (z) {
+      var ps = SECPROD[z.id] || [];
+      var cover = ps[0] ? ps[0].thumb : '';
+      html += '<a class="z" href="#/sec/' + z.id + '">' + (cover ? '<img loading="lazy" src="' + cover + '" alt="">' : '') +
+        '<b>' + esc(z.name) + '</b><span>' + zoneMeta(z) + '</span></a>';
+    });
+    html += '</div>';
+    html += '<div class="sec-title"><h3>特惠清仓</h3><a href="#/sec/' + nextSecOf('H') + '">进入 ›</a></div>';
+    html += '<div class="foot">' + BRAND + '·新派照明 · 全册 ' + fmt(st.products || D.products.length) + ' 款，价格均为图册指导价，实际以门店开单为准；' +
+      (st.with_price != null ? fmt(st.with_price) + ' 款标价、' + fmt((st.products || 0) - st.with_price) + ' 款询价。' : '') + '</div>';
+    app.innerHTML = html;
+  }
+  function nextSecOf(g) { var c = CAT[g]; return c && c.children[0] ? c.children[0].id : ''; }
+
+  /* ---------- 分类（9 大类 → 30 专区） ---------- */
+  function viewCategory() {
+    setTab('category');
+    var html = brandbar() + hd('全部分类', D.products.length + ' 款 · ' + D.categories.length + ' 大类');
+    html += '<div class="gcat"><h3>按品类选<span class="cnt">' + (D.kinds || []).length + ' 个品类，共 ' + fmt(D.products.length) + ' 款</span></h3>' + kindChips() + '</div>';
+    D.categories.forEach(function (c) {
+      html += '<div class="gcat"><h3>' + esc(c.name) + '<span class="cnt">' + catMetaTxt(c) + '</span></h3>';
+      html += '<div class="zlist">';
+      if (!c.children.length) html += '<div class="row"><div class="nm"><b>安装与资料</b><span>暂无商品，看图册与安装资料</span></div><div class="go">›</div></div>';
+      c.children.forEach(function (z) {
+        html += '<a class="row" href="#/sec/' + z.id + '"><div class="nm"><b>' + esc(z.name) + '</b>' +
+          '<span>' + zoneMeta(z) + '</span></div><div class="go">›</div></a>';
+      });
+      html += '</div></div>';
+    });
+    app.innerHTML = html;
+  }
+
+  function viewCat(g) {
+    var c = CAT[g];
+    if (!c) { location.hash = '#/category'; return; }
+    setTab('category');
+    var html = hd(c.name, c.count > 0 ? fmt(c.count) + ' 款 · ' + c.children.length + ' 专区' : catMetaTxt(c), true) + '<div class="zlist">';
+    c.children.forEach(function (z) {
+      html += '<a class="row" href="#/sec/' + z.id + '"><div class="nm"><b>' + esc(z.name) + '</b>' +
+        '<span>' + zoneMeta(z) + '</span></div><div class="go">›</div></a>';
+    });
+    html += '</div>';
+    if (c.children.length) {
+      html += '<div class="sec-title"><h3>本类图册</h3></div><a class="more" href="#/sec/' + c.children[0].id + '/album">翻图册原页 ›</a>';
+    }
+    app.innerHTML = html;
+  }
+
+  /* ---------- 品类（32 个，客户视角） ---------- */
+  function kindChips(max) {
+    var arr = (D.kinds || []).slice();
+    if (max && arr.length > max) arr = arr.slice(0, max);
+    var h = '<div class="kchips">';
+    arr.forEach(function (k) {
+      h += '<a class="kchip" href="#/kind/' + encodeURIComponent(k.name) + '">' + esc(k.name) + '<i>' + fmt(k.count) + '</i></a>';
+    });
+    return h + '</div>';
+  }
+
+  function viewKind(k) {
+    var kk = KIND[k];
+    if (!kk) { location.hash = '#/category'; return; }
+    setTab('category');
+    LK = { kind: k, shown: 0, sort: 'album' };
+    var html = hd(k, fmt(kk.prods.length) + ' 款 · 来自 ' + Object.keys(kk.secs).length + ' 个专区', true);
+    html += '<div class="kchips ksort"><button class="kchip on" data-act="ksort" data-v="album">图册顺序</button>' +
+      '<button class="kchip" data-act="ksort" data-v="price">价格从低到高</button></div>' +
+      '<div class="count" id="khint">按图册顺序；点开看型号、规格与图册原页</div>' +
+      '<div class="grid2" id="kgrid"></div><div id="ksentinel"></div><button class="more" id="kmore">加载更多</button>';
+    app.innerHTML = html;
+    moreKind();
+    var sen = document.getElementById('ksentinel');
+    if ('IntersectionObserver' in window && sen) {
+      io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) moreKind(); }, { rootMargin: '600px' });
+      io.observe(sen);
+    }
+  }
+  function kindList() {
+    var kk = KIND[LK.kind]; if (!kk) return [];
+    if (LK.sort !== 'price') return kk.prods;
+    return kk.prods.slice().sort(function (a, b) {
+      var pa = a.price == null ? 1e9 : a.price, pb = b.price == null ? 1e9 : b.price;
+      return pa - pb;
+    });
+  }
+  function moreKind() {
+    var kk = KIND[LK.kind]; if (!kk) return;
+    var grid = document.getElementById('kgrid'); if (!grid) return;
+    var list = kindList();
+    var next = list.slice(LK.shown, LK.shown + PAGE);
+    var buf = ''; next.forEach(function (p) { buf += cardHTML(p); });
+    grid.insertAdjacentHTML('beforeend', buf);
+    LK.shown += next.length;
+    var btn = document.getElementById('kmore');
+    if (btn) {
+      if (LK.shown >= list.length) btn.style.display = 'none';
+      else btn.textContent = '加载更多（还有 ' + (list.length - LK.shown) + ' 款）';
+    }
+    if (io && LK.shown >= list.length) { io.disconnect(); io = null; }
+  }
+
+  /* ---------- 专区：商品（2 列分页）/ 图册 ---------- */
+  function viewSec(secId, album) {
+    var z = SEC[secId];
+    if (!z) { location.hash = '#/category'; return; }
+    if (album) return viewSecAlbum(secId);
+    LS.sec = secId; LS.shown = 0;
+    var html = hd(z.name, z.count > 0 ? z.count + ' 款 · 图册 ' + z.pages + ' 页' : '图册 ' + z.pages + ' 页资料', true);
+    html += '<div class="tabs">' + (z.count > 0
+      ? '<button class="on" data-act="tabprod">商品 ' + z.count + '</button>'
+      : '') + '<button class="' + (z.count > 0 ? '' : 'on') + '" data-act="tabalbum" data-id="' + secId + '">图册 ' + z.pages + ' 页</button></div>';
+    if (z.qr) html += '<div class="count">原图册二维码：' + esc(z.qr) + '</div>';
+    if (!z.count) {
+      // 0 款的专区（安装与资料）：直接把该专区图册页渲染出来，别给客户一个空屏
+      var pgs = SECPAGES[secId] || [];
+      html += '<div class="count">本类只放图册资料，共 ' + pgs.length + ' 页，点开可缩放</div><div class="pgrid">';
+      pgs.forEach(function (g) {
+        html += '<a class="pg" href="#/album/' + secId + '/' + g.page + '"><img loading="lazy" src="' + g.img + '" alt="第' + g.page + '页">' +
+          '<span>第 ' + g.page + ' 页</span></a>';
+      });
+      html += '</div>';
+      app.innerHTML = html;
+      return;
+    }
+    html += '<div class="count" id="cnt">共 ' + z.count + ' 款，按图册页序排</div>' +
+      '<div class="grid2" id="grid"></div><div id="sentinel"></div><button class="more" id="morebtn">加载更多</button>';
+    app.innerHTML = html;
+    more();
+    var sen = document.getElementById('sentinel');
+    if ('IntersectionObserver' in window && sen) {
+      io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) more(); }, { rootMargin: '600px' });
+      io.observe(sen);
+    }
+  }
+  function more() {
+    var z = SEC[LS.sec]; if (!z) return;
+    var all = SECPROD[LS.sec] || [];
+    var grid = document.getElementById('grid'); if (!grid) return;
+    var next = all.slice(LS.shown, LS.shown + PAGE);
+    var buf = '';
+    next.forEach(function (p) { buf += cardHTML(p); });
+    grid.insertAdjacentHTML('beforeend', buf);
+    LS.shown += next.length;
+    var btn = document.getElementById('morebtn');
+    var cnt = document.getElementById('cnt');
+    if (cnt) cnt.textContent = '共 ' + all.length + ' 款，已显示 ' + LS.shown + ' 款';
+    if (btn) {
+      if (LS.shown >= all.length) btn.style.display = 'none';
+      else btn.textContent = '加载更多（还有 ' + (all.length - LS.shown) + ' 款）';
+    }
+    if (io && LS.shown >= all.length) { io.disconnect(); io = null; }
+  }
+
+  function viewSecAlbum(secId) {
+    var z = SEC[secId];
+    if (!z) { location.hash = '#/category'; return; }
+    var pgs = SECPAGES[secId] || [];
+    var html = hd(z.name + ' · 图册', pgs.length + ' 页 · 点开可缩放', true);
+    html += '<div class="tabs"><button data-act="tabprod2" data-id="' + secId + '">商品 ' + z.count + '</button>' +
+      '<button class="on">图册 ' + z.pages + ' 页</button></div><div class="pgrid">';
+    pgs.forEach(function (g, i) {
+      html += '<a class="pg" href="#/album/' + secId + '/' + g.page + '"><img loading="lazy" src="' + g.img + '" alt="第' + g.page + '页">' +
+        '<span>第 ' + g.page + ' 页</span></a>';
+    });
+    html += '</div>';
+    app.innerHTML = html;
+  }
+
+  /* ---------- 图册 tab：30 专区页数 ---------- */
+  function viewAlbumIndex() {
+    setTab('album');
+    var html = brandbar() + hd('图册原页', '共 ' + D.pages.length + ' 页，按专区翻看');
+    D.categories.forEach(function (c) {
+      if (!c.children.length) return;
+      html += '<div class="gcat"><h3>' + esc(c.name) + '<span class="cnt">' + catMetaTxt(c) + '</span></h3><div class="zlist">';
+      c.children.forEach(function (z) {
+        html += '<a class="row" href="#/sec/' + z.id + '/album"><div class="nm"><b>' + esc(z.name) + '</b>' +
+          '<span>' + (z.count > 0 ? '图册 ' + z.pages + ' 页 · ' + fmt(z.count) + ' 款' : z.pages + ' 页资料') + '</span></div><div class="go">›</div></a>';
+      });
+      html += '</div></div>';
+    });
+    app.innerHTML = html;
+  }
+
+  /* ---------- 图册单页浏览（可缩放/拖动） ---------- */
+  var Z = { s: 1, x: 0, y: 0, drag: null };
+  function viewAlbum(secId, pageNo) {
+    var z = SEC[secId], pgs = SECPAGES[secId] || [];
+    if (!z || !pgs.length) { location.hash = '#/album'; return; }
+    var i = 0;
+    for (var k = 0; k < pgs.length; k++) if (pgs[k].page === pageNo) { i = k; break; }
+    var g = pgs[i];
+    Z = { s: 1, x: 0, y: 0, drag: null };
+    var html = hd(z.name + ' · 第 ' + g.page + ' 页', '图册原页 ' + (i + 1) + '/' + pgs.length, true);
+    html += '<div class="album-w" id="aw"><img id="aimg" src="' + g.img + '" alt="第' + g.page + '页"></div>';
+    html += '<div class="albarbar"><button data-act="zoomout">－</button>' +
+      '<div class="pgno">第 <input id="pgjump" type="number" min="1" value="' + g.page + '"> 页 / 共 ' + pgs.length + ' 页</div>' +
+      '<button data-act="zoomin">＋</button></div>';
+    html += '<div class="albarbar">' +
+      (i > 0 ? '<button data-act="pgprev" data-sec="' + secId + '">‹ 上一页</button>' : '<button disabled>‹ 上一页</button>') +
+      '<button data-act="zoomreset" style="flex:1">1:1</button>' +
+      (i < pgs.length - 1 ? '<button data-act="pgnext" data-sec="' + secId + '">下一页 ›</button>' : '<button disabled>下一页 ›</button>') +
+      '</div>';
+    html += '<a class="more" href="#/sec/' + secId + '">看本专区 ' + z.count + ' 款商品 ›</a>';
+    app.innerHTML = html;
+    window._alb = { sec: secId, i: i, pgs: pgs };
+    var aw = document.getElementById('aw');
+    aw.addEventListener('pointerdown', function (e) {
+      if (Z.s <= 1) return;
+      Z.drag = { x: e.clientX - Z.x, y: e.clientY - Z.y };
+      aw.setPointerCapture(e.pointerId);
+    });
+    aw.addEventListener('pointermove', function (e) {
+      if (!Z.drag) return;
+      Z.x = e.clientX - Z.drag.x; Z.y = e.clientY - Z.drag.y; applyZoom();
+    });
+    aw.addEventListener('pointerup', function () { Z.drag = null; });
+    aw.addEventListener('pointercancel', function () { Z.drag = null; });
+  }
+  function applyZoom() {
+    var img = document.getElementById('aimg'); if (!img) return;
+    img.style.transform = 'translate(' + Z.x + 'px,' + Z.y + 'px) scale(' + Z.s + ')';
+  }
+
+  /* ---------- 详情 ---------- */
+  function viewDetail(id) {
+    var p = prod(id);
+    if (!p) { location.hash = '#/home'; return; }
+    var z = secOf(p);
+    var html = hd(p.name, z.groupName + ' · ' + z.name, true);
+    html += '<div class="detail-img"><img src="' + p.img + '" alt="' + esc(p.name) + '"></div>';
+    html += '<div class="dt"><h1>' + esc(p.name) + '</h1>';
+    html += '<div class="tagline"><i>品牌 ' + BRAND + '</i>' + (p.model == null ? '<i>按图款询价</i>' : (p.name.indexOf(p.model) < 0 ? '<i>型号 ' + esc(p.model) + '</i>' : '')) +
+      '<i>' + esc(z.name || ('专区 ' + p.sec)) + '</i></div>';
+    html += '<div class="price-line' + (p.price == null ? ' q' : '') + '">' + (p.price != null ? '¥' + fmt(p.price) : '价格面议 · 询价') + '</div>';
+    if (p.desc) html += '<div class="kv"><b>描述</b><span>' + esc(p.desc) + '</span></div>';
+    if (p.spec) html += '<div class="kv"><b>规格</b><span>' + esc(p.spec) + '</span></div>';
+    html += '<div class="kv"><b>来源</b><span>图册 第 ' + p.page + ' 页 第 ' + p.cell + ' 款 · <a href="#/album/' + p.sec + '/' + p.page + '" style="color:#2f5f8f">看原页 ›</a></span></div>';
+    html += '<div class="kv"><b>编号</b><span>' + esc(p.id) + '</span></div>';
+    html += '<div class="foot">图片为图册扫描原图，含原册型号与价格标签；下单前请与门店核对库存与安装条件。</div></div>';
+    html += '<div class="dock"><div class="inner">' +
+      '<button class="btn ghost" data-act="fav" data-id="' + p.id + '">' + (isFav(p.id) ? '♥ 已收藏' : '♡ 收藏') + '</button>' +
+      '<button class="btn main" data-act="add" data-id="' + p.id + '">加入询价车</button></div></div>';
+    app.innerHTML = html;
+  }
+
+  /* ---------- 搜索 ---------- */
+  function viewSearch(q) {
+    q = (q || '').trim();
+    if (!q) { location.hash = '#/home'; return; }
+    var lq = q.toLowerCase();
+    var exact = [], near = [], fuzzy = [];
+    D.products.forEach(function (p) {
+      var m = (p.model || '').toLowerCase();
+      if (m && m === lq) exact.push(p);
+      else if (m && m.indexOf(lq) >= 0) near.push(p);
+      else if (HAY[p.id].indexOf(lq) >= 0) fuzzy.push(p);
+    });
+    var all = exact.concat(near, fuzzy);
+    var html = brandbar() + hd('搜索「' + q + '」', '命中 ' + all.length + ' 款', true);
+    if (!all.length) {
+      html += '<div class="empty">没有匹配的商品<br><span style="font-size:12px">试试型号片段，如 晶韵、016-044，或专区名</span></div>';
+      app.innerHTML = html; return;
+    }
+    if (exact.length) html += '<div class="count">型号完全匹配 ' + exact.length + ' 款</div>';
+    if (near.length) html += '<div class="count">型号包含「' + esc(q) + '」 ' + near.length + ' 款</div>';
+    if (fuzzy.length) html += '<div class="count">名称/描述包含 ' + fuzzy.length + ' 款</div>';
+    html += '<div class="grid2" id="grid">';
+    all.slice(0, 60).forEach(function (p) { html += cardHTML(p); });
+    html += '</div>';
+    window._sr = all.slice(60);
+    html += '<button class="more" id="morebtn"' + (window._sr.length ? '' : ' style="display:none"') + '>加载更多（还有 ' + window._sr.length + ' 款）</button>';
+    app.innerHTML = html;
+  }
+
+  /* ---------- 收藏 ---------- */
+  function viewFav() {
+    setTab('fav');
+    var list = S.favs.map(prod).filter(Boolean);
+    var html = brandbar() + hd('收藏', list.length + ' 款', false);
+    if (!list.length) html += '<div class="empty">还没有收藏<br><span style="font-size:12px">在商品卡片右上角点 ♡</span></div>';
+    else {
+      html += '<div class="grid2">';
+      list.forEach(function (p) { html += cardHTML(p); });
+      html += '</div>';
+    }
+    app.innerHTML = html;
+  }
+
+  /* ---------- 询价车（只提交询价，无支付） ---------- */
+  function cartQty() { return S.cart.reduce(function (n, it) { return n + (it.qty || 0); }, 0); }
+  function cartItems() { return S.cart.map(function (it) { return { it: it, p: prod(it.id) }; }).filter(function (x) { return x.p; }); }
+  function cartTotal() { return cartItems().reduce(function (s, x) { if (x.it.checked === false) return s; return s + (x.p.price || 0) * x.it.qty; }, 0); }
+
+  function viewCart(done, rec) {
+    setTab('cart');
+    if (done && rec) {
+      app.innerHTML = '<div class="empty" style="padding-top:80px"><div style="font-size:44px">✓</div><h2 style="color:#1f3a5f">询价单已提交</h2>' +
+        '<div>单号 <b>' + esc(rec.no) + '</b></div><div style="font-size:12px;margin:8px 0 16px">' + rec.count + ' 件 · 合计 ¥' + fmt(rec.total) +
+        '（仅询价，不收款、不发货）</div><a class="more" href="#/home" style="max-width:260px;margin:0 auto">继续逛</a></div>';
+      return;
+    }
+    var list = cartItems();
+    var html = hd('询价车', list.length + ' 款 · ' + cartQty() + ' 件', false);
+    if (!list.length) { html += '<div class="empty">询价车是空的<br><span style="font-size:12px">在商品详情点「加入询价车」，价格面议的也能询</span></div>'; app.innerHTML = html; return; }
+    list.forEach(function (x) {
+      var p = x.p, it = x.it;
+      html += '<div class="cart-it"><div class="im"><img loading="lazy" src="' + p.thumb + '" alt=""></div><div class="bd">' +
+        '<div class="nm"><a href="#/p/' + p.id + '">' + esc(p.name) + '</a></div>' +
+        '<div class="meta">' + (p.model && p.name.indexOf(p.model) < 0 ? '型号 ' + esc(p.model) + ' · ' : '') + '图册第' + p.page + '页第' + p.cell + '款</div>' +
+        '<div class="qty"><button data-act="minus" data-id="' + p.id + '">－</button><span>' + it.qty + '</span>' +
+        '<button data-act="plus" data-id="' + p.id + '">＋</button></div></div>' +
+        '<div class="pr">' + (p.price != null ? '¥' + fmt(p.price) : '询价') + '</div></div>';
+    });
+    html += '<div class="total"><span>合计（标价款）</span><b>¥' + fmt(cartTotal()) + '</b></div>';
+    html += '<div class="count">价格面议的款不计入合计，门店报价后补；本页只提交询价，不收款、无支付入口。</div>';
+    html += '<div class="search" style="height:44px;margin-bottom:8px"><input id="name" placeholder="称呼（选填）" style="font-size:14px"></div>';
+    html += '<div class="search" style="height:44px;margin-bottom:8px"><input id="tel" inputmode="numeric" maxlength="11" placeholder="手机号（必填，用于报价回电）" style="font-size:14px"></div>';
+    html += '<button class="more" data-act="submit" style="background:#1f3a5f;color:#fff">提交询价（' + cartQty() + ' 件）</button>';
+    app.innerHTML = html;
+  }
+
+  function submitOrder() {
+    var list = cartItems();
+    if (!list.length) { toast('询价车是空的'); return; }
+    var telEl = document.getElementById('tel'), nameEl = document.getElementById('name');
+    var tel = (telEl && telEl.value || '').trim();
+    if (!/^1\d{10}$/.test(tel)) { toast('手机号填 11 位'); return; }
+    var total = cartTotal();
+    var count = list.reduce(function (n, x) { return n + x.it.qty; }, 0);
+    var rec = {
+      no: orderNo(), name: ((nameEl && nameEl.value) || '').trim(), tel: tel, total: total, count: count,
+      items: list.map(function (x) {
+        return { id: x.p.id, model: x.p.model || '', title: x.p.name, price: x.p.price, qty: x.it.qty, note: x.it.note || '' };
+      }),
+      at: Date.now(),
+    };
+    var all = load('hmj_records', []); all.push(rec); save('hmj_records', all);
+    S.cart = S.cart.filter(function (it) { return it.checked === false; }); save('hmj_cart', S.cart); updateBadge();
+    window.scrollTo(0, 0);
+    viewCart(true, rec);
+  }
+  function orderNo() {
+    var d = new Date();
+    var ymd = '' + d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2);
+    var seq = 1 + (load('hmj_seq', 0) % 999);
+    save('hmj_seq', seq);
+    return 'HM' + ymd + '-' + ('000' + seq).slice(-3);
+  }
+  function updateBadge() {
+    var b = document.querySelector('#tabbar .badge');
+    if (!b) return;
+    var n = cartQty();
+    b.style.display = n ? '' : 'none';
+    b.textContent = n > 99 ? '99+' : n;
+  }
+
+  /* ---------- 事件 ---------- */
+  function addCart(id, silent) {
+    if (!prod(id)) return;
+    var it = S.cart.filter(function (x) { return x.id === id; })[0];
+    if (it) it.qty = Math.min(99, it.qty + 1);
+    else S.cart.push({ id: id, qty: 1, checked: true, note: '' });
+    save('hmj_cart', S.cart); updateBadge();
+    if (!silent) toast('已加入询价车');
+  }
+
+  function onClick(e) {
+    var el = e.target.closest('[data-act]');
+    // 搜型号等表单里的按钮交给 submit
+    if (!el) return;
+    var act = el.dataset.act;
+    if (act === 'back') { e.preventDefault(); history.length > 1 ? history.back() : (location.hash = '#/home'); return; }
+    if (act === 'fav') {
+      e.preventDefault(); e.stopPropagation();
+      var id = el.dataset.id, i = S.favs.indexOf(id);
+      if (i >= 0) S.favs.splice(i, 1); else S.favs.push(id);
+      save('hmj_favs', S.favs);
+      var now = isFav(id);
+      document.querySelectorAll('[data-act="fav"][data-id="' + id + '"]').forEach(function (b) {
+        if (b.classList.contains('btn')) b.textContent = now ? '♥ 已收藏' : '♡ 收藏';
+        else b.textContent = now ? '♥' : '♡';
+      });
+      toast(now ? '已收藏' : '已取消收藏');
+      return;
+    }
+    if (act === 'add') { e.preventDefault(); addCart(el.dataset.id); return; }
+    if (act === 'plus' || act === 'minus') {
+      var it = S.cart.filter(function (x) { return x.id === el.dataset.id; })[0];
+      if (!it) return;
+      it.qty += act === 'plus' ? 1 : -1;
+      if (it.qty > 99) it.qty = 99;
+      if (it.qty <= 0) S.cart = S.cart.filter(function (x) { return x !== it; });
+      save('hmj_cart', S.cart); updateBadge(); viewCart(); return;
+    }
+    if (act === 'submit') { submitOrder(); return; }
+    if (act === 'ksort') {
+      var v = el.dataset.v;
+      if (!LK.kind || LK.sort === v) return;
+      LK.sort = v; LK.shown = 0;
+      document.querySelectorAll('[data-act="ksort"]').forEach(function (b) {
+        b.classList.toggle('on', b.dataset.v === v);
+      });
+      var hint = document.getElementById('khint');
+      if (hint) hint.textContent = v === 'price' ? '按价格从低到高；点开看型号、规格与图册原页' : '按图册顺序；点开看型号、规格与图册原页';
+      var grid = document.getElementById('kgrid');
+      if (grid) grid.innerHTML = '';
+      var km = document.getElementById('kmore');
+      if (km) km.style.display = '';
+      moreKind();
+      return;
+    }
+    if (act === 'tabalbum') { location.hash = '#/sec/' + el.dataset.id + '/album'; return; }
+    if (act === 'tabprod2') { location.hash = '#/sec/' + el.dataset.id; return; }
+    if (act === 'pgprev' || act === 'pgnext') {
+      var a = window._alb; if (!a) return;
+      var j = a.i + (act === 'pgnext' ? 1 : -1);
+      if (j >= 0 && j < a.pgs.length) location.hash = '#/album/' + a.sec + '/' + a.pgs[j].page;
+      return;
+    }
+    if (act === 'zoomin') { Z.s = Math.min(4, +(Z.s + 0.5).toFixed(1)); if (Z.s === 1) { Z.x = 0; Z.y = 0; } applyZoom(); return; }
+    if (act === 'zoomout') { Z.s = Math.max(1, +(Z.s - 0.5).toFixed(1)); if (Z.s === 1) { Z.x = 0; Z.y = 0; } applyZoom(); return; }
+    if (act === 'zoomreset') { Z.s = 1; Z.x = 0; Z.y = 0; applyZoom(); return; }
+    if (act === 'morebtn') { moreSearch(); return; }
+  }
+  function moreSearch() {
+    var grid = document.getElementById('grid'); if (!grid || !window._sr) return;
+    var buf = '';
+    window._sr.slice(0, PAGE).forEach(function (p) { buf += cardHTML(p); });
+    grid.insertAdjacentHTML('beforeend', buf);
+    window._sr = window._sr.slice(PAGE);
+    var btn = document.getElementById('morebtn');
+    if (btn) { if (!window._sr.length) btn.style.display = 'none'; else btn.textContent = '加载更多（还有 ' + window._sr.length + ' 款）'; }
+  }
+
+  function onSubmit(e) {
+    var f = e.target.closest && e.target.closest('[data-act="searchform"]');
+    if (!f) return;
+    e.preventDefault();
+    var v = (f.querySelector('input') || {}).value || '';
+    v = v.trim();
+    if (v) location.hash = '#/search/' + encodeURIComponent(v);
+  }
+
+  function onInput(e) {
+    var el = e.target;
+    if (el.matches && el.matches('#pgjump')) {
+      var a = window._alb; if (!a) return;
+      var n = parseInt(el.value, 10);
+      if (!n) return;
+      var hit = a.pgs.filter(function (g) { return g.page === n; })[0];
+      if (hit) location.hash = '#/album/' + a.sec + '/' + n;
+      return;
+    }
+    if (el.matches && el.matches('input[data-note]')) {
+      var it = S.cart.filter(function (x) { return x.id === el.dataset.note; })[0];
+      if (it) { it.note = el.value.slice(0, 200); save('hmj_cart', S.cart); }
+    }
+  }
+  function onChange() {}
+
+  // 加载更多按钮
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('#morebtn');
+    if (!b) return;
+    if (b.dataset.act === 'submit') return;
+    if (location.hash.indexOf('#/sec/') === 0) more();
+    else moreSearch();
+  });
+
+  // 点击 tabbar 时同步滚动
+  window.addEventListener('hashchange', function () { updateBadge(); });
+})();
