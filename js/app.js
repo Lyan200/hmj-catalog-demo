@@ -24,13 +24,25 @@
     { name: '壁灯', kinds: ['壁灯', '户外壁灯'] },
     { name: '落地灯', kinds: ['落地灯', '藤编落地灯'] },
     { name: '台灯', kinds: ['台灯'] },
-    { name: '灯带 · 线条灯', kinds: ['灯带', '线条灯'] },
+    { name: '灯带 · 线条灯', short: '灯带线条', kinds: ['灯带', '线条灯'] },
     { name: '筒射灯', kinds: ['筒射灯'] },
     { name: '户外灯', kinds: ['户外柱头灯', '地埋灯'] },
     { name: '开关插座', kinds: ['开关插座'] },
     { name: '厨卫电器', kinds: ['花洒', '油烟机', '燃气灶', '浴霸', '晾衣架'] },
     { name: '智能门锁', kinds: ['智能门锁'] }
   ];
+  /* 每个小类的封面（从图册里挑一张最像商品图的），没有就退回第一张 */
+  var KINDCOVER = {
+    '吸顶灯': '01-025-01', '风扇灯': '03-008-03', '吊灯': '06-023-01', '小吊灯': '23-001-01',
+    '全铜吊灯': '18-001-02', '水晶吸顶灯': '08-048-01', '壁灯': '23-002-02', '新中式吊灯': '19-001-04',
+    '圈形吊灯': '16-006-01', '艺术吊灯': '28-001-01', '红木吸顶灯': '20-001-03', '餐吊灯': '21-001-01',
+    '开关插座': '05-002-01', '异形吸顶灯': '08-027-02', '水晶吊灯': '17-002-01', '户外壁灯': '24-003-01',
+    '落地灯': '23-011-01', '筒射灯': '05-011-02', '花洒': '25-002-01', '油烟机': '25-004-01',
+    '楼梯长吊灯': '15-001-01', '台灯': '23-009-02', '藤编落地灯': '26-001-01', '智能门锁': '25-001-03',
+    '燃气灶': '25-005-01', '线条灯': '24-014-02', '地埋灯': '24-017-01', '灯带': '05-018-16',
+    '晾衣架': '05-020-01', '浴霸': '03-002-01', '三防灯': '13-019-01', '户外柱头灯': '24-011-01',
+    '空气净化灯': '27-001-01'
+  };
   var BIG = {};               // 大类 -> {name,count,kinds:[{name,count}]}
   var BIGLIST = [];           // 大类列表（按款数降序）
   var BIGOF = {};             // 小类 -> 大类名
@@ -82,6 +94,15 @@
         return (a.sec - b.sec) || (a.page - b.page) || ((a.cell || 0) - (b.cell || 0));
       });
     });
+    Object.keys(KIND).forEach(function (k) {
+      var kkv = KIND[k], cid = KINDCOVER[k], cov = cid && MAP[cid] ? MAP[cid].thumb : '';
+      if (!cov) {
+        for (var i = 0; i < kkv.prods.length; i++) {
+          if (kkv.prods[i].price != null) { cov = kkv.prods[i].thumb; break; }
+        }
+      }
+      kkv.cover = cov || (kkv.prods[0] ? kkv.prods[0].thumb : '');
+    });
     var kmap = {};
     (D.kinds || []).forEach(function (k) { kmap[k.name] = k.count; });
     BIGS.forEach(function (b) {
@@ -90,7 +111,7 @@
         .sort(function (x, y) { return y.count - x.count; });
       if (!ks.length) return;
       var tot = ks.reduce(function (n, k) { return n + k.count; }, 0);
-      BIG[b.name] = { name: b.name, count: tot, kinds: ks };
+      BIG[b.name] = { name: b.name, short: b.short || b.name, count: tot, kinds: ks };
       BIGLIST.push(BIG[b.name]);
       ks.forEach(function (k) { BIGOF[k.name] = b.name; });
     });
@@ -167,7 +188,7 @@
     window.scrollTo(0, 0);
     setTab('');
     if (seg[0] === 'home' || h === '') return viewHome();
-    if (seg[0] === 'category') return viewCategory();
+    if (seg[0] === 'category') return viewCategory(decodeURIComponent(seg[1] || ''));
     if (seg[0] === 'cat') return viewCat(decodeURIComponent(seg[1] || ''));
     if (seg[0] === 'big') {
       var bnm = decodeURIComponent(seg[1] || '');
@@ -203,13 +224,7 @@
       '<div class="stats"><div><b>' + fmt(st.products || D.products.length) + '</b><span>款现货</span></div>' +
       '<div><b>' + (st.pages || D.pages.length) + '</b><span>页图册</span></div>' +
       '<div><b>' + BIGLIST.length + '</b><span>大类 · ' + (D.categories.reduce(function (n, c) { return n + c.children.length; }, 0)) + ' 专区</span></div></div></div>';
-    html += '<div class="sec-title"><h3>商品分类</h3><a href="#/category">全部分类 ›</a></div><div class="cats">';
-    D.categories.forEach(function (c) {
-      html += '<a class="cat" href="#/cat/' + c.id + '"><b>' + esc(c.name) + '</b>' +
-        '<span>' + catMeta(c) + '</span></a>';
-    });
-    html += '</div>';
-    html += '<div class="sec-title"><h3>按大类选</h3><a href="#/category">全部分类 ›</a></div>' + bigGrid();
+    html += '<div class="sec-title"><h3>按大类选灯</h3><a href="#/category">全部分类 ›</a></div>' + kingGrid();
     html += '<div class="sec-title"><h3>热门专区</h3><a href="#/album">按图册翻 ›</a></div><div class="hot">';
     hot.forEach(function (z) {
       var ps = SECPROD[z.id] || [];
@@ -226,22 +241,67 @@
   function nextSecOf(g) { var c = CAT[g]; return c && c.children[0] ? c.children[0].id : ''; }
 
   /* ---------- 分类（9 大类 → 30 专区） ---------- */
-  function viewCategory() {
+  /* 分类页：左边一级大类竖栏 + 右边二级小类格子（淘宝/京东同款结构） */
+  function viewCategory(sel) {
     setTab('category');
-    var html = brandbar() + hd('全部分类', fmt(D.products.length) + ' 款 · ' + BIGLIST.length + ' 大类');
-    html += '<div class="sec-title"><h3>按大类选</h3><span class="cnt">点大类，进去再分小类</span></div>' + bigGrid();
-    html += '<div class="sec-title"><h3>按图册专区</h3><a href="#/album">翻图册原页 ›</a></div>';
-    D.categories.forEach(function (c) {
-      html += '<div class="gcat"><h3>' + esc(c.name) + '<span class="cnt">' + catMetaTxt(c) + '</span></h3>';
-      html += '<div class="zlist">';
-      if (!c.children.length) html += '<div class="row"><div class="nm"><b>安装与资料</b><span>暂无商品，看图册与安装资料</span></div><div class="go">›</div></div>';
-      c.children.forEach(function (z) {
-        html += '<a class="row" href="#/sec/' + z.id + '"><div class="nm"><b>' + esc(z.name) + '</b>' +
-          '<span>' + zoneMeta(z) + '</span></div><div class="go">›</div></a>';
-      });
-      html += '</div></div>';
+    var b = BIG[sel] || BIGLIST[0];
+    var html = brandbar() + '<div class="dwrap"><div class="rail" id="rail">';
+    BIGLIST.forEach(function (x) {
+      html += '<a class="' + (x.name === b.name ? 'on' : '') + '" href="#/category/' + encodeURIComponent(x.name) + '">' +
+        esc(x.short || x.name) + '</a>';
     });
+    html += '</div><div class="pane">' + kindPane(b) + '</div></div>';
     app.innerHTML = html;
+  }
+
+  /* 商品名去掉品类前缀，只留能区分的那一截（图册号/型号） */
+  function nmTail(p) {
+    var s = p.name || '';
+    var i = s.indexOf(' · ');
+    return i > 0 ? s.slice(i + 3) : s;
+  }
+
+  function kindPane(b) {
+    var h = '<div class="ph"><h3>' + esc(b.name) + '</h3><span>' + fmt(b.count) + ' 款 · ' + b.kinds.length + ' 个小类</span></div>';
+    h += '<div class="kgrid">';
+    b.kinds.forEach(function (k) {
+      var kk = KIND[k.name] || {};
+      h += '<a class="kitem" href="#/kind/' + encodeURIComponent(k.name) + '">' +
+        (kk.cover ? '<img loading="lazy" src="' + kk.cover + '" alt="' + esc(k.name) + '">' : '<i></i>') +
+        '<b>' + esc(k.name) + '</b><span>' + fmt(k.count) + ' 款</span></a>';
+    });
+    h += '</div>';
+    h += '<a class="kall" href="#/big/' + encodeURIComponent(b.name) + '/all">看全部 ' + fmt(b.count) + ' 款 ›</a>';
+    /* 小类很少的大类（1~2 个）：右边直接放几款实货，别留一大片空白 */
+    if (b.kinds.length <= 2) {
+      var ap = (KIND['@big:' + b.name] || {}).prods || [];
+      var shown = ap.filter(function (p) { return p.price != null; }).slice(0, 6);
+      if (shown.length < 6) {
+        ap.forEach(function (p) { if (shown.length < 6 && shown.indexOf(p) < 0) shown.push(p); });
+      }
+      if (shown.length) {
+        h += '<div class="ph ph2"><h3>热门款</h3><span>先看几款</span></div><div class="kgrid">';
+        shown.forEach(function (p) {
+          h += '<a class="kitem" href="#/p/' + p.id + '"><img loading="lazy" src="' + p.thumb + '" alt="' + esc(p.name) + '">' +
+            '<b>' + esc(p.model || nmTail(p)) + '</b><span class="kp' + (p.price == null ? ' kq' : '') + '">' + priceTxt(p) + '</span></a>';
+        });
+        h += '</div>';
+      }
+    }
+    h += '<div class="pfoot"><a href="#/album">按图册专区找货 ›</a></div>';
+    return h;
+  }
+
+  /* 首页金刚区：12 个大类，4 列 */
+  function kingGrid() {
+    var h = '<div class="king">';
+    BIGLIST.forEach(function (b) {
+      var cov = (KIND[b.kinds[0].name] || {}).cover || '';
+      h += '<a href="#/category/' + encodeURIComponent(b.name) + '">' +
+        (cov ? '<img loading="lazy" src="' + cov + '" alt="' + esc(b.name) + '">' : '<i></i>') +
+        '<b>' + esc(b.short || b.name) + '</b><span>' + fmt(b.count) + '</span></a>';
+    });
+    return h + '</div>';
   }
 
   function viewCat(g) {
@@ -260,30 +320,9 @@
     app.innerHTML = html;
   }
 
-  /* ---------- 大类（12 个，客户视角）→ 小类 ---------- */
-  function bigGrid() {
-    var h = '<div class="bgrid">';
-    BIGLIST.forEach(function (b) {
-      h += '<a class="bcard" href="#/big/' + encodeURIComponent(b.name) + '"><b>' + esc(b.name) + '</b>' +
-        '<span>' + fmt(b.count) + ' 款' + (b.kinds.length > 1 ? ' · ' + b.kinds.length + ' 个小类' : '') + '</span></a>';
-    });
-    return h + '</div>';
-  }
-
+  /* ---------- 大类：统一落到分类页的对应栏位 ---------- */
   function viewBig(name) {
-    var b = BIG[name];
-    if (!b) { location.hash = '#/category'; return; }
-    if (b.kinds.length === 1) { location.hash = '#/kind/' + encodeURIComponent(b.kinds[0].name); return; }
-    setTab('category');
-    var html = hd(b.name, fmt(b.count) + ' 款 · ' + b.kinds.length + ' 个小类', true) +
-      '<div class="count">先选小类，进去看全部商品</div><div class="sgrid">';
-    b.kinds.forEach(function (k) {
-      html += '<a class="scard" href="#/kind/' + encodeURIComponent(k.name) + '"><b>' + esc(k.name) + '</b>' +
-        '<span>' + fmt(k.count) + ' 款</span></a>';
-    });
-    html += '</div>';
-    html += '<a class="more" href="#/big/' + encodeURIComponent(b.name) + '/all">看全部 ' + fmt(b.count) + ' 款 ›</a>';
-    app.innerHTML = html;
+    location.hash = '#/category/' + encodeURIComponent(name);
   }
 
   function viewKind(k) {
@@ -295,8 +334,8 @@
     var bgn = isBig ? k.slice(5) : null;
     var html = hd(isBig ? bgn + ' · 全部' : k, fmt(kk.prods.length) + ' 款 · 来自 ' + Object.keys(kk.secs).length + ' 个专区', true);
     if (isBig) html += '<div class="kpath">大类 <a href="#/big/' + encodeURIComponent(bgn) + '">' + esc(bgn) + '</a> › 全部商品</div>';
-    var par = !isBig && BIGOF[k] && BIG[BIGOF[k]] && BIG[BIGOF[k]].kinds.length > 1 ? BIGOF[k] : null;
-    if (par) html += '<div class="kpath">大类 <a href="#/big/' + encodeURIComponent(par) + '">' + esc(par) + '</a> › ' + esc(k) + '</div>';
+    var par = !isBig && BIGOF[k] ? BIGOF[k] : null;
+    if (par) html += '<div class="kpath">大类 <a href="#/category/' + encodeURIComponent(par) + '">' + esc(par) + '</a> › ' + esc(k) + '</div>';
     html += '<div class="kchips ksort"><button class="kchip on" data-act="ksort" data-v="album">图册顺序</button>' +
       '<button class="kchip" data-act="ksort" data-v="price">价格从低到高</button></div>' +
       '<div class="count" id="khint">按图册顺序；点开看型号、规格与图册原页</div>' +
