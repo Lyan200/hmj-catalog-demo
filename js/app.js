@@ -7,7 +7,7 @@
   'use strict';
 
   var BRAND = '花木匠';
-  var IMGV = '251225j';       // 图片版本号：重切图片后改这里，客户手机才会拉到新图
+  var IMGV = '251225k';       // 图片版本号：重切图片后改这里，客户手机才会拉到新图
   function th(u) { return u ? (u.indexOf('?') < 0 ? u + '?v=' + IMGV : u) : u; }
   var PAGE = 40;              // 每次渲染条数（不全量渲染 3035 条）
   var D = null;
@@ -657,7 +657,7 @@
     if (!p) { location.hash = '#/home'; return; }
     var z = secOf(p);
     var html = hd(p.name, z.groupName + ' · ' + z.name, true);
-    html += '<div class="detail-img"><img src="' + p.img + '" alt="' + esc(p.name) + '"></div>';
+    html += '<div class="detail-img"><img src="' + th(p.img) + '" alt="' + esc(p.name) + '"></div>';
     if ((p.img || '').indexOf('_pending') >= 0) html += '<div class="phnote">产品图补拍中 · 现货在售，可点下方「看原页」核对</div>';
     html += sceneHTML(p);
     html += '<div class="dt"><h1>' + esc(p.name) + '</h1>';
