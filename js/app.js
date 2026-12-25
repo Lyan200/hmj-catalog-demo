@@ -202,6 +202,7 @@
     if (io) { io.disconnect(); io = null; }
     window.scrollTo(0, 0);
     setTab('');
+    document.body.classList.toggle('ondetail', seg[0] === 'p');
     if (seg[0] === 'home' || h === '') return viewHome();
     if (seg[0] === 'category') return viewCategory(decodeURIComponent(seg[1] || ''));
     if (seg[0] === 'sk') return viewSecKinds(decodeURIComponent(seg[1] || ''), decodeURIComponent(seg[2] || ''));
@@ -347,18 +348,23 @@
     if (/吊灯/.test(kind)) return 'pendant';
     return 'ceiling';
   }
+  function lampHTML(pos) {
+    if (pos === 'pendant') return '<i class="fx fx-cord"></i><i class="fx fx-shade"></i>';
+    if (pos === 'spot') return '<i class="fx fx-recess"></i>';
+    if (pos === 'wall') return '<i class="fx fx-sconce"></i>';
+    if (pos === 'table') return '<i class="fx fx-tlamp"></i>';
+    if (pos === 'floor') return '<i class="fx fx-flamp"></i>';
+    return '<i class="fx fx-dome"></i>';
+  }
   function sceneHTML(p) {
     if (!p || NO_SCENE.test(p.kind || '')) return '';
     var pos = scenePos(p.kind);
-    var lamp = isSheet(p.kind)
-      ? '<i class="sc-lamp sc-strip"></i>'
-      : '<img class="sc-lamp pos-' + pos + '" src="' + th(p.thumb) + '" alt="' + esc(p.name) + '">';
+    var lamp = isSheet(p.kind) ? '<i class="fx fx-strip"></i>' : lampHTML(pos);
     return '<div class="scene" id="scene" data-on="1" data-t="1">' +
       '<div class="sc-room t1">' +
       '<i class="sc-ceil"></i><i class="sc-wall"></i><i class="sc-floor"></i>' +
       '<i class="sc-win"></i><i class="sc-sofa"></i><i class="sc-table"></i><i class="sc-rug"></i>' +
       '<b class="sc-glow"></b>' +
-      (pos === 'pendant' ? '<i class="sc-cord"></i>' : '') +
       lamp +
       '</div>' +
       '<div class="sc-bar">' +
@@ -600,17 +606,34 @@
     app.innerHTML = html;
     window._alb = { sec: secId, i: i, pgs: pgs };
     var aw = document.getElementById('aw');
+    var tap = null;
     aw.addEventListener('pointerdown', function (e) {
+      tap = { x: e.clientX, y: e.clientY, moved: false };
       if (Z.s <= 1) return;
       Z.drag = { x: e.clientX - Z.x, y: e.clientY - Z.y };
       aw.setPointerCapture(e.pointerId);
     });
     aw.addEventListener('pointermove', function (e) {
+      if (tap && Math.abs(e.clientX - tap.x) + Math.abs(e.clientY - tap.y) > 6) tap.moved = true;
       if (!Z.drag) return;
       Z.x = e.clientX - Z.drag.x; Z.y = e.clientY - Z.drag.y; applyZoom();
     });
-    aw.addEventListener('pointerup', function () { Z.drag = null; });
-    aw.addEventListener('pointercancel', function () { Z.drag = null; });
+    aw.addEventListener('pointerup', function (e) {
+      Z.drag = null;
+      var t = tap; tap = null;
+      if (!t || t.moved) return;
+      var r = aw.getBoundingClientRect();
+      var rx = (e.clientX - r.left) / r.width;
+      if (Z.s > 1) { Z.s = 1; Z.x = 0; Z.y = 0; applyZoom(); return; }
+      if (rx >= 0.6) {
+        Z.s = 2.5;
+        Z.x = Math.round((1 - Z.s) * (e.clientX - r.left));
+        Z.y = Math.round((1 - Z.s) * (e.clientY - r.top) * 0.6);
+        applyZoom();
+        toast('已放大 · 点图片任意处还原');
+      }
+    });
+    aw.addEventListener('pointercancel', function () { Z.drag = null; tap = null; });
   }
   function applyZoom() {
     var img = document.getElementById('aimg'); if (!img) return;
@@ -706,7 +729,8 @@
         '<div class="meta">' + (p.model && p.name.indexOf(p.model) < 0 ? '型号 ' + esc(p.model) + ' · ' : '') + '图册第' + p.page + '页第' + p.cell + '款</div>' +
         '<div class="qty"><button data-act="minus" data-id="' + p.id + '">－</button><span>' + it.qty + '</span>' +
         '<button data-act="plus" data-id="' + p.id + '">＋</button></div></div>' +
-        '<div class="pr">' + (p.price != null ? '¥' + fmt(p.price) : '询价') + '</div></div>';
+        '<div class="pr">' + (p.price != null ? '¥' + fmt(p.price) : '询价') + '</div>' +
+        '<button class="del" data-act="del" data-id="' + p.id + '" aria-label="删除">删除</button></div>';
     });
     html += '<div class="total"><span>合计（标价款）</span><b>¥' + fmt(cartTotal()) + '</b></div>';
     html += '<div class="count">价格面议的款不计入合计，门店报价后补；本页只提交询价，不收款、无支付入口。</div>';
@@ -800,6 +824,10 @@
       var room = sc.querySelector('.sc-room');
       if (room) { room.className = 'sc-room t' + sc.dataset.t + (sc.dataset.on === '1' ? ' lit' : ''); }
       return;
+    }
+    if (act === 'del') {
+      S.cart = S.cart.filter(function (x) { return x.id !== el.dataset.id; });
+      save('hmj_cart', S.cart); updateBadge(); viewCart(); return;
     }
     if (act === 'plus' || act === 'minus') {
       var it = S.cart.filter(function (x) { return x.id === el.dataset.id; })[0];
