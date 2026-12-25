@@ -337,6 +337,40 @@
   /* 灯带/线条灯的图是横长条规格卡 */
   function isSheet(kind) { return kind === '灯带' || kind === '线条灯'; }
 
+  /* ---------- 试灯场景：把这款灯装进一个房间，按开关三色调光 ---------- */
+  var NO_SCENE = /开关插座|智能门锁|花洒|油烟机|燃气灶|晾衣架|浴霸/;
+  function scenePos(kind) {
+    if (/台灯/.test(kind)) return 'table';
+    if (/落地灯/.test(kind)) return 'floor';
+    if (/壁灯/.test(kind)) return 'wall';
+    if (/筒射灯|地埋灯|柱头灯/.test(kind)) return 'spot';
+    if (/吊灯/.test(kind)) return 'pendant';
+    return 'ceiling';
+  }
+  function sceneHTML(p) {
+    if (!p || NO_SCENE.test(p.kind || '')) return '';
+    var pos = scenePos(p.kind);
+    var lamp = isSheet(p.kind)
+      ? '<i class="sc-lamp sc-strip"></i>'
+      : '<img class="sc-lamp pos-' + pos + '" src="' + th(p.thumb) + '" alt="' + esc(p.name) + '">';
+    return '<div class="scene" id="scene" data-on="1" data-t="1">' +
+      '<div class="sc-room t1">' +
+      '<i class="sc-ceil"></i><i class="sc-wall"></i><i class="sc-floor"></i>' +
+      '<i class="sc-win"></i><i class="sc-sofa"></i><i class="sc-table"></i><i class="sc-rug"></i>' +
+      '<b class="sc-glow"></b>' +
+      (pos === 'pendant' ? '<i class="sc-cord"></i>' : '') +
+      lamp +
+      '</div>' +
+      '<div class="sc-bar">' +
+      '<button class="scsw on" data-act="light" aria-label="开关">关灯</button>' +
+      '<button class="sct" data-act="temp" data-v="0">暖光 3000K</button>' +
+      '<button class="sct on" data-act="temp" data-v="1">中性光 4000K</button>' +
+      '<button class="sct" data-act="temp" data-v="2">白光 6500K</button>' +
+      '</div>' +
+      '<div class="sc-tip">按开关可开／关灯，三个色温点一下就换 · 示意图，实际光效以实物为准</div>' +
+      '</div>';
+  }
+
   /* 商品名去掉品类前缀，只留能区分的那一截（图册号/型号） */
   function nmTail(p) {
     var s = p.name || '';
@@ -590,6 +624,7 @@
     var z = secOf(p);
     var html = hd(p.name, z.groupName + ' · ' + z.name, true);
     html += '<div class="detail-img"><img src="' + p.img + '" alt="' + esc(p.name) + '"></div>';
+    html += sceneHTML(p);
     html += '<div class="dt"><h1>' + esc(p.name) + '</h1>';
     html += '<div class="tagline"><i>品牌 ' + BRAND + '</i>' + (p.model == null ? '<i>按图款询价</i>' : (p.name.indexOf(p.model) < 0 ? '<i>型号 ' + esc(p.model) + '</i>' : '')) +
       '<i>' + esc(z.name || ('专区 ' + p.sec)) + '</i></div>';
@@ -746,6 +781,26 @@
       return;
     }
     if (act === 'add') { e.preventDefault(); addCart(el.dataset.id); return; }
+    if (act === 'light' || act === 'temp') {
+      e.preventDefault();
+      var sc = document.getElementById('scene');
+      if (!sc) return;
+      if (act === 'light') {
+        var on = sc.dataset.on === '1';
+        sc.dataset.on = on ? '0' : '1';
+        el.classList.toggle('on', !on);
+        el.textContent = on ? '开灯' : '关灯';
+      } else {
+        sc.dataset.t = el.dataset.v;
+        if (sc.dataset.on === '0') { sc.dataset.on = '1'; }
+        var sw = sc.querySelector('.scsw');
+        if (sw) { sw.classList.add('on'); sw.textContent = '关灯'; }
+        sc.querySelectorAll('.sct').forEach(function (b) { b.classList.toggle('on', b === el); });
+      }
+      var room = sc.querySelector('.sc-room');
+      if (room) { room.className = 'sc-room t' + sc.dataset.t + (sc.dataset.on === '1' ? ' lit' : ''); }
+      return;
+    }
     if (act === 'plus' || act === 'minus') {
       var it = S.cart.filter(function (x) { return x.id === el.dataset.id; })[0];
       if (!it) return;
