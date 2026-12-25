@@ -272,3 +272,10 @@ button.kchip{font:inherit;border:1px solid #dfe6ef}
 .zitem b{display:block;font-size:11.5px;line-height:1.35;margin-top:7px;color:#1d2733;height:2.7em;overflow:hidden}
 .zitem span{display:block;font-size:10px;color:#9aa7b6;margin-top:3px}
 @media (min-width:560px){.zgrid{grid-template-columns:repeat(4,1fr)}}
+
+/* 320 宽：首屏标题「品牌灯饰现货」不再折行、不贴 logo */
+@media (max-width:360px){
+  .hero .hrow{gap:8px}
+  .hero .hrow h1{font-size:19px;letter-spacing:.5px;white-space:nowrap}
+  .hero .hlogo{width:92px}
+}
