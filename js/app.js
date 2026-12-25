@@ -7,7 +7,7 @@
   'use strict';
 
   var BRAND = '花木匠';
-  var IMGV = '251225i';       // 图片版本号：重切图片后改这里，客户手机才会拉到新图
+  var IMGV = '251225j';       // 图片版本号：重切图片后改这里，客户手机才会拉到新图
   function th(u) { return u ? (u.indexOf('?') < 0 ? u + '?v=' + IMGV : u) : u; }
   var PAGE = 40;              // 每次渲染条数（不全量渲染 3035 条）
   var D = null;
