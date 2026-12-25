@@ -7,7 +7,7 @@
   'use strict';
 
   var BRAND = '花木匠';
-  var IMGV = '251225c';       // 图片版本号：重切图片后改这里，客户手机才会拉到新图
+  var IMGV = '251225e';       // 图片版本号：重切图片后改这里，客户手机才会拉到新图
   function th(u) { return u ? (u.indexOf('?') < 0 ? u + '?v=' + IMGV : u) : u; }
   var PAGE = 40;              // 每次渲染条数（不全量渲染 3035 条）
   var D = null;
@@ -17,6 +17,7 @@
   var SECPROD = {};           // sec -> [products]
   var SECPAGES = {};          // sec -> [pages]
   var SECKIND = {};           // sec -> [{name,count,cover}]
+  var PENDING = 'assets/p/_pending.jpg';
   function realPic(p) { return p && p.thumb && p.thumb.indexOf('_pending') < 0; }
   function firstPic(list) {
     for (var i = 0; i < list.length; i++) { if (realPic(list[i])) return list[i].thumb; }
@@ -252,7 +253,7 @@
     html += '<div class="sec-title"><h3>热门专区</h3><a href="#/album">按图册翻 ›</a></div><div class="hot">';
     hot.forEach(function (z) {
       var ps = SECPROD[z.id] || [];
-      var cover = firstPic(ps);
+      var cover = firstPic(ps) || PENDING;
       html += '<a class="z" href="#/sec/' + z.id + '">' + (cover ? '<img loading="lazy" src="' + th(cover) + '" alt="">' : '') +
         '<b>' + esc(z.name) + '</b><span>' + zoneMeta(z) + '</span></a>';
     });
@@ -276,7 +277,7 @@
       D.categories.forEach(function (c) {
         c.children.forEach(function (z) {
           if (!z.count) return;
-          var ps = SECPROD[z.id] || [], cover = firstPic(ps);
+          var ps = SECPROD[z.id] || [], cover = firstPic(ps) || PENDING;
           html += '<a class="zitem" href="#/sk/' + z.id + '">' +
             (cover ? '<img loading="lazy" src="' + th(cover) + '" alt="' + esc(z.name) + '">' : '<i></i>') +
             '<b>' + esc(z.name.replace(/^品牌-/, '')) + '</b><span>' + z.pages + ' 页 · ' + fmt(z.count) + ' 款</span></a>';
@@ -316,7 +317,7 @@
     html += '<div class="kgrid kgsec">';
     ks.forEach(function (k) {
       html += '<a class="kitem" href="#/sk/' + secId + '/' + encodeURIComponent(k.name) + '">' +
-        (k.cover ? '<img loading="lazy" src="' + k.cover + '" alt="' + esc(k.name) + '">' : '<i></i>') +
+        '<img loading="lazy" src="' + th(k.cover || PENDING) + '" alt="' + esc(k.name) + '">' +
         '<b>' + esc(k.name) + '</b><span>' + fmt(k.count) + ' 款</span></a>';
     });
     html += '</div>';
@@ -393,9 +394,9 @@
     var h = '<div class="ph"><h3>' + esc(b.name) + '</h3><span>' + fmt(b.count) + ' 款 · ' + b.kinds.length + ' 个小类</span></div>';
     h += '<div class="kgrid">';
     b.kinds.forEach(function (k) {
-      var kk = KIND[k.name] || {};
+      var kk = KIND[k.name] || {}, kcv = kk.cover || PENDING;
       h += '<a class="kitem" href="#/kind/' + encodeURIComponent(k.name) + '">' +
-        (kk.cover ? '<img class="' + (isSheet(k.name) ? 'sheet' : '') + '" loading="lazy" src="' + th(kk.cover) + '" alt="' + esc(k.name) + '">' : '<i></i>') +
+        '<img class="' + (isSheet(k.name) ? 'sheet' : '') + '" loading="lazy" src="' + th(kcv) + '" alt="' + esc(k.name) + '">' +
         '<b>' + esc(k.name) + '</b><span>' + fmt(k.count) + ' 款</span></a>';
     });
     h += '</div>';
@@ -424,9 +425,14 @@
   function kingGrid() {
     var h = '<div class="king">';
     BIGLIST.forEach(function (b) {
-      var cov = (KIND[b.kinds[0].name] || {}).cover || '';
+      var cov = '', ck = b.kinds[0];
+      for (var ci = 0; ci < b.kinds.length; ci++) {
+        var kc = (KIND[b.kinds[ci].name] || {}).cover || '';
+        if (kc) { cov = kc; ck = b.kinds[ci]; break; }
+      }
+      cov = cov || PENDING;
       h += '<a href="#/category/' + encodeURIComponent(b.name) + '">' +
-        (cov ? '<img class="' + (isSheet(b.kinds[0].name) ? 'sheet' : '') + '" loading="lazy" src="' + th(cov) + '" alt="' + esc(b.name) + '">' : '<i></i>') +
+        '<img class="' + (isSheet(ck.name) ? 'sheet' : '') + '" loading="lazy" src="' + th(cov) + '" alt="' + esc(b.name) + '">' +
         '<b>' + esc(b.short || b.name) + '</b><span>' + fmt(b.count) + '</span></a>';
     });
     return h + '</div>';
