@@ -150,6 +150,7 @@ img{display:block;max-width:100%}
 @media (max-height:780px){ .sc-room{max-height:42vh} }
 .detail-img{background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 1px 4px rgba(20,40,80,.07)}
 .detail-img img{width:100%;aspect-ratio:1/1;max-height:56vh;object-fit:contain;background:#fff}
+.phnote{margin:8px 2px 0;padding:8px 12px;border-radius:10px;background:#f4f6f9;color:#7a8593;font-size:12px;line-height:1.5}
 .dt{padding:14px 2px 136px}
 /* 详情页收起底部导航，给「加入询价车」固定条腾位置，避免压住试灯控制条 */
 body.ondetail #tabbar{display:none}

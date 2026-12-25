@@ -7,7 +7,7 @@
   'use strict';
 
   var BRAND = '花木匠';
-  var IMGV = '251225b';       // 图片版本号：重切图片后改这里，客户手机才会拉到新图
+  var IMGV = '251225c';       // 图片版本号：重切图片后改这里，客户手机才会拉到新图
   function th(u) { return u ? (u.indexOf('?') < 0 ? u + '?v=' + IMGV : u) : u; }
   var PAGE = 40;              // 每次渲染条数（不全量渲染 3035 条）
   var D = null;
@@ -17,6 +17,11 @@
   var SECPROD = {};           // sec -> [products]
   var SECPAGES = {};          // sec -> [pages]
   var SECKIND = {};           // sec -> [{name,count,cover}]
+  function realPic(p) { return p && p.thumb && p.thumb.indexOf('_pending') < 0; }
+  function firstPic(list) {
+    for (var i = 0; i < list.length; i++) { if (realPic(list[i])) return list[i].thumb; }
+    return '';
+  }
   var KIND = {};              // 品类 -> {name, prods:[], secs:{}}
   var HAY = {};               // id -> 检索串
   /* 大类 → 小类（客户视角：先看大类，进去再点小类） */
@@ -98,13 +103,13 @@
       });
     });
     Object.keys(KIND).forEach(function (k) {
-      var kkv = KIND[k], cid = KINDCOVER[k], cov = cid && MAP[cid] ? MAP[cid].thumb : '';
+      var kkv = KIND[k], cid = KINDCOVER[k], cov = cid && MAP[cid] && realPic(MAP[cid]) ? MAP[cid].thumb : '';
       if (!cov) {
         for (var i = 0; i < kkv.prods.length; i++) {
-          if (kkv.prods[i].price != null) { cov = kkv.prods[i].thumb; break; }
+          if (kkv.prods[i].price != null && realPic(kkv.prods[i])) { cov = kkv.prods[i].thumb; break; }
         }
       }
-      kkv.cover = cov || (kkv.prods[0] ? kkv.prods[0].thumb : '');
+      kkv.cover = cov || firstPic(kkv.prods);
     });
     var kmap = {};
     (D.kinds || []).forEach(function (k) { kmap[k.name] = k.count; });
@@ -140,7 +145,7 @@
         if (!p.kind) return;
         if (!m[p.kind]) { m[p.kind] = { name: p.kind, count: 0, cover: '' }; arr.push(m[p.kind]); }
         m[p.kind].count++;
-        if (!m[p.kind].cover) m[p.kind].cover = p.thumb;
+        if (!m[p.kind].cover && realPic(p)) m[p.kind].cover = p.thumb;
       });
       arr.sort(function (a, b) { return b.count - a.count; });
       SECKIND[sid] = arr;
@@ -247,7 +252,7 @@
     html += '<div class="sec-title"><h3>热门专区</h3><a href="#/album">按图册翻 ›</a></div><div class="hot">';
     hot.forEach(function (z) {
       var ps = SECPROD[z.id] || [];
-      var cover = ps[0] ? ps[0].thumb : '';
+      var cover = firstPic(ps);
       html += '<a class="z" href="#/sec/' + z.id + '">' + (cover ? '<img loading="lazy" src="' + th(cover) + '" alt="">' : '') +
         '<b>' + esc(z.name) + '</b><span>' + zoneMeta(z) + '</span></a>';
     });
@@ -271,7 +276,7 @@
       D.categories.forEach(function (c) {
         c.children.forEach(function (z) {
           if (!z.count) return;
-          var ps = SECPROD[z.id] || [], cover = ps[0] ? ps[0].thumb : '';
+          var ps = SECPROD[z.id] || [], cover = firstPic(ps);
           html += '<a class="zitem" href="#/sk/' + z.id + '">' +
             (cover ? '<img loading="lazy" src="' + th(cover) + '" alt="' + esc(z.name) + '">' : '<i></i>') +
             '<b>' + esc(z.name.replace(/^品牌-/, '')) + '</b><span>' + z.pages + ' 页 · ' + fmt(z.count) + ' 款</span></a>';
@@ -647,6 +652,7 @@
     var z = secOf(p);
     var html = hd(p.name, z.groupName + ' · ' + z.name, true);
     html += '<div class="detail-img"><img src="' + p.img + '" alt="' + esc(p.name) + '"></div>';
+    if ((p.img || '').indexOf('_pending') >= 0) html += '<div class="phnote">产品图补拍中 · 现货在售，可点下方「看原页」核对</div>';
     html += sceneHTML(p);
     html += '<div class="dt"><h1>' + esc(p.name) + '</h1>';
     html += '<div class="tagline"><i>品牌 ' + BRAND + '</i>' + (p.model == null ? '<i>按图款询价</i>' : (p.name.indexOf(p.model) < 0 ? '<i>型号 ' + esc(p.model) + '</i>' : '')) +
