@@ -7,7 +7,7 @@
   'use strict';
 
   var BRAND = '花木匠';
-  var IMGV = '241224f';       // 图片版本号：重切图片后改这里，客户手机才会拉到新图
+  var IMGV = '251225a';       // 图片版本号：重切图片后改这里，客户手机才会拉到新图
   function th(u) { return u ? (u.indexOf('?') < 0 ? u + '?v=' + IMGV : u) : u; }
   var PAGE = 40;              // 每次渲染条数（不全量渲染 3035 条）
   var D = null;
@@ -167,12 +167,12 @@
     return '<button class="fav" data-act="fav" data-id="' + p.id + '" aria-label="收藏">' + (isFav(p.id) ? '♥' : '♡') + '</button>';
   }
   function cardHTML(p) {
-    var modelLine = '';
-    if (p.model == null) modelLine = '<div class="md">无型号 · 按图款询价</div>';
-    else if (p.name.indexOf(p.model) < 0) modelLine = '<div class="md">型号 ' + esc(p.model) + '</div>';
+    /* 图在上，型号 / 规格 / 价格都在图下面，逐行排开 */
+    var modelLine = '<div class="md">' + (p.model == null ? '无型号 · 按图款报价' : '型号 ' + esc(p.model)) + '</div>';
+    var specLine = p.spec ? '<div class="ds">' + esc(p.spec) + '</div>' : '';
     return '<a class="card" href="#/p/' + p.id + '">' +
       '<div class="im' + (isSheet(p.kind) ? ' sheet' : '') + '"><img loading="lazy" src="' + th(p.thumb) + '" alt="' + esc(p.name) + '">' + favBtn(p) + '</div>' +
-      '<div class="bd"><div class="nm">' + esc(p.name) + '</div>' + modelLine +
+      '<div class="bd"><div class="nm">' + esc(p.name) + '</div>' + modelLine + specLine +
       (p.desc ? '<div class="ds">' + esc(p.desc) + '</div>' : '') +
       '<div class="pr' + (p.price == null ? ' q' : '') + '">' + priceTxt(p) + '</div></div></a>';
   }
@@ -598,7 +598,7 @@
     if (p.spec) html += '<div class="kv"><b>规格</b><span>' + esc(p.spec) + '</span></div>';
     html += '<div class="kv"><b>来源</b><span>图册 第 ' + p.page + ' 页 第 ' + p.cell + ' 款 · <a href="#/album/' + p.sec + '/' + p.page + '" style="color:#2f5f8f">看原页 ›</a></span></div>';
     html += '<div class="kv"><b>编号</b><span>' + esc(p.id) + '</span></div>';
-    html += '<div class="foot">图片为图册扫描原图，含原册型号与价格标签；下单前请与门店核对库存与安装条件。</div></div>';
+    html += '<div class="foot">图片为图册原页裁出的产品图；型号、规格见上方，价格以门店开单为准。</div></div>';
     html += '<div class="dock"><div class="inner">' +
       '<button class="btn ghost" data-act="fav" data-id="' + p.id + '">' + (isFav(p.id) ? '♥ 已收藏' : '♡ 收藏') + '</button>' +
       '<button class="btn main" data-act="add" data-id="' + p.id + '">加入询价车</button></div></div>';

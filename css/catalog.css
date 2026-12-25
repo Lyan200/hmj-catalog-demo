@@ -62,7 +62,7 @@ img{display:block;max-width:100%}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .card{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 4px rgba(20,40,80,.07);display:flex;flex-direction:column}
 .card .im{position:relative;aspect-ratio:1/1;background:#eef1f5;overflow:hidden}
-.card .im img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}
+.card .im img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;background:#fff}
 /* 灯带/线条灯的图是型材规格卡，横长条：整张显示，别裁掉两头 */
 .card .im.sheet{background:#fff}
 .card .im.sheet img{object-fit:cover}
