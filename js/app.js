@@ -398,7 +398,12 @@
       html += '<div class="zgrid">';
       D.categories.forEach(function (c) {
         c.children.forEach(function (z) {
-          if (!z.count) return;
+          if (!z.count) {
+            /* 没有商品的专区（安装与资料）也要出现，否则头上写 30 个、实际只有 29 个 */
+            html += '<a class="zitem" href="#/sec/' + z.id + '/album"><i></i>' +
+              '<b>' + esc(z.name.replace(/^品牌-/, '')) + '</b><span>' + z.pages + ' 页 · 安装资料，无商品</span></a>';
+            return;
+          }
           var ps = SECPROD[z.id] || [], cover = firstPic(ps) || PENDING;
           html += '<a class="zitem" href="#/sk/' + z.id + '">' +
             (cover ? '<img loading="lazy" src="' + th(cover) + '" alt="' + esc(z.name) + '">' : '<i></i>') +
@@ -514,13 +519,23 @@
     } catch (e) { return false; }
   }
   /* 规格里的尺寸 → 米： 1000×200×H1500 / Ø600×H120 / 600*600 */
+  /* 从规格里量尺寸，单位 mm：1000×200×H1500 / Ø600 / D620*H170mm / 600*600 / 500*500*50mm */
   function specNums(p) {
-    var s = (p && p.spec) || '';
-    var w = /(\d{2,4})\s*[×xX*]\s*(\d{2,4})/.exec(s);
-    var h = /H\s*(\d{2,4})/i.exec(s);
-    var d = /(?:Ø|φ|直径)\s*(\d{2,4})/i.exec(s);
-    function mm(v) { return v ? Math.min(2.4, Math.max(0.12, parseInt(v, 10) / 1000)) : 0; }
-    return { w: w ? mm(w[1]) : (d ? mm(d[1]) : 0), d: w ? mm(w[2]) : 0, h: h ? mm(h[1]) : 0 };
+    var s = ((p && p.spec) || '').replace(/\s+/g, '');
+    var w = /(\d{2,4})[×xX*](\d{2,4})/.exec(s);
+    var h = /H(\d{2,4})/i.exec(s);
+    var d = /(?:Ø|φ|Φ|直径|D)(\d{2,4})/i.exec(s);
+    var hd = /(?:G|E)\d{1,2}[^\d/]{0,6}\*(\d{1,2})/i.exec(s);
+    function mm(v) {
+      var n = v ? parseInt(v, 10) : 0;
+      return n >= 80 ? Math.min(2.4, n / 1000) : 0;      /* 小于 80 的多半是「3 头」「8 寸」，不是尺寸 */
+    }
+    return {
+      w: w ? mm(w[1]) : (d ? mm(d[1]) : 0),
+      d: w ? mm(w[2]) : 0,
+      h: h ? mm(h[1]) : 0,
+      heads: hd ? parseInt(hd[1], 10) : 1
+    };
   }
   /* 灯装哪儿：品类定大类，规格定是不是吊装；厨房/卫生间/阳台/过道层高不够，长吊灯一律吸顶装 */
   function lampPos(p, roomT) {
@@ -530,50 +545,94 @@
     if (pos === 'pendant' && /^(bath|kit|balcony|hall|study)$/.test(roomT || '')) pos = 'ceiling';
     return pos;
   }
-  /* 3D 挂了要说话：退回示意图，并给一个「再试一次」 */
-  function note3D(host, msg, act) {
+  /* 3D 挂了要说话：退回平面示意（俯视房间 ＋ 灯位），并给一个「再试一次」 */
+  function plan2D(r, p) {
+    var name = (r && r.name) || '房间';
+    var area = r && r.area ? r.area + '㎡' : '';
+    var asp = r && r.w && r.h ? Math.max(0.7, Math.min(1.8, r.w / r.h)) : 1.3;
+    var W = 260, H = Math.round(W / asp);
+    var sn = p ? specNums(p) : { w: 0, h: 0, heads: 1 };
+    var dia = sn.w ? Math.round(Math.max(16, Math.min(96, sn.w * 150))) : 30;
+    var pos = p ? lampPos(p, (r && r.t) || 'living') : 'ceiling';
+    var tag = p ? ((pos === 'pendant' ? '吊灯' : '吸顶灯') + (sn.w ? ' · 直径约 ' + Math.round(sn.w * 1000) + 'mm' : '') +
+      (sn.heads > 1 ? ' · ' + sn.heads + ' 头' : '')) : '还没配灯';
+    return '<svg class="plan2d" viewBox="0 0 ' + W + ' ' + H + '" aria-label="' + esc(name) + '平面示意">' +
+      '<rect x="1" y="1" width="' + (W - 2) + '" height="' + (H - 2) + '" rx="6" fill="#f7f9fc" stroke="#c3cfdd" stroke-width="2"/>' +
+      '<circle cx="' + (W / 2) + '" cy="' + (H / 2) + '" r="' + (dia / 2) + '" fill="none" stroke="#1f3a5f" stroke-width="1.6" stroke-dasharray="4 3"/>' +
+      '<circle cx="' + (W / 2) + '" cy="' + (H / 2) + '" r="2.5" fill="#1f3a5f"/>' +
+      '<text x="' + (W / 2) + '" y="' + (H / 2 + dia / 2 + 15) + '" text-anchor="middle" font-size="11" fill="#5f6c7d">' + esc(tag) + '</text>' +
+      '<text x="10" y="18" font-size="11" fill="#5f6c7d">' + esc(name + (area ? ' · ' + area : '') + ' · 俯视示意') + '</text>' +
+      '</svg>';
+  }
+  function load3D(host, txt) {
+    if (!host || host.querySelector('.load3d')) return;
+    var d = document.createElement('div');
+    d.className = 'load3d';
+    d.innerHTML = '<i></i><span>' + esc(txt || '正在生成 3D 效果…') + '</span>';
+    host.appendChild(d);
+  }
+  function clear3DState(host) {
+    if (!host) return;
+    host.classList.remove('fail');
+    var l = host.querySelector('.load3d'); if (l) l.parentNode.removeChild(l);
+    var pl = host.querySelector('.plan2d'); if (pl) pl.parentNode.removeChild(pl);
+  }
+  function note3D(host, msg, act, r, p) {
+    if (!host) return;
+    var l = host.querySelector('.load3d'); if (l) l.parentNode.removeChild(l);
+    if (!host.querySelector('.plan2d')) host.insertAdjacentHTML('afterbegin', plan2D(r, p));
+    host.classList.add('fail');
     var n = host.querySelector('.n3d');
     if (!n) { n = document.createElement('div'); n.className = 'n3d'; host.appendChild(n); }
-    n.innerHTML = '<b>3D 效果没出来</b><span>' + esc(msg) + '</span>' +
+    n.innerHTML = '<b>3D 没出图，先用平面示意</b><span>' + esc(msg) + '</span>' +
       (act ? '<button class="n3dbtn" data-act="' + act + '">再试一次</button>' : '');
   }
   function threeDOpts(p, on, t, roomT) {
     var sn = specNums(p);
     return {
       kind: p.kind || '', pos: lampPos(p, roomT || 'living'), strip: isSheet(p.kind),
-      img: th(p.img), on: on, t: t || 0, w: sn.w || 0, h: sn.h || 0
+      img: th(p.thumb), on: on, t: t || 0, w: sn.w || 0, h: sn.h || 0
     };
+  }
+  /* 详情页的 3D 挂了：隐藏 3D 盒子，露出下面的 CSS 平面房间，并在房间上给一条说明 */
+  function sceneFail(sc, msg) {
+    if (!sc) return;
+    sc.classList.remove('webgl');
+    var n = sc.querySelector('.n3d');
+    if (!n) { n = document.createElement('div'); n.className = 'n3d'; sc.appendChild(n); }
+    n.innerHTML = '<b>3D 没出图，这是平面示意</b><span>' + esc(msg) + '</span>' +
+      '<button class="n3dbtn" data-act="try3d">再试一次</button>';
   }
   function startScene3D(p) {
     var sc = document.getElementById('scene'), host = document.getElementById('sc3d3d');
     if (!sc || !host || !p || !realPic(p)) return;
     window._try3d = p;
     if (!canWebGL()) {
-      note3D(host, '这台设备／浏览器不支持 3D，下面用平面房间示意，开灯和色温照样能看。');
+      sceneFail(sc, '这台设备／浏览器不支持 3D，下面用平面房间示意，开灯和色温照样能看');
       return;
     }
     var done = false;
+    sc.classList.add('webgl');
+    load3D(host, '正在生成 3D 场景…');
     var to = setTimeout(function () {
       if (done) return;
-      sc.classList.remove('webgl');
-      note3D(host, '场景加载超时，先看平面示意。', 'try3d');
-    }, 9000);
+      sceneFail(sc, '场景加载超时，先看平面示意，网络好了点「再试一次」');
+    }, 8000);
     function go() {
       if (!document.body.contains(host) || !window.HMJRoom) return;
-      sc.classList.add('webgl');          /* 先占位显示，才能量到真实宽高 */
       window.HMJRoom.mount(host, threeDOpts(p, sc.dataset.on === '1', parseInt(sc.dataset.t, 10) || 0)).then(function (h) {
-        if (h && document.body.contains(host)) { done = true; clearTimeout(to); }
+        if (h && document.body.contains(host)) { done = true; clearTimeout(to); clear3DState(host); }
         else { sc.classList.remove('webgl'); if (h) h.dispose(); }
       }).catch(function () {
-        clearTimeout(to); sc.classList.remove('webgl');
-        note3D(host, '这台设备的显卡没跑起来，先看平面示意。', 'try3d');
+        clearTimeout(to);
+        sceneFail(sc, '这台设备的显卡没跑起来，先看平面示意');
       });
     }
     if (window.HMJRoom) { go(); return; }
     var s = document.createElement('script');
     s.src = 'js/room3d.js?v=8';
     s.onload = go;
-    s.onerror = function () { clearTimeout(to); note3D(host, '3D 组件没加载下来，检查一下网络再试。', 'try3d'); };
+    s.onerror = function () { clearTimeout(to); sceneFail(sc, '3D 组件没加载下来，检查一下网络再点「再试一次」'); };
     document.head.appendChild(s);
   }
 
@@ -786,7 +845,13 @@
     var used = {};
     BIGLIST.forEach(function (bg) {
       var zs = allZ.filter(function (z) { return secBigName(z.id) === bg.name; });
-      if (!zs.length) return;
+      if (!zs.length) {
+        /* 这类款散在综合专区里，没有独立图册页：给一个按品类看的入口，别让大类从索引里消失 */
+        html += '<div class="gcat"><h3>' + esc(bg.name) + '<span class="cnt">' + fmt(bg.count) + ' 款</span></h3><div class="zlist">' +
+          '<a class="row" href="#/big/' + encodeURIComponent(bg.name) + '"><div class="nm"><b>按品类看 ' + esc(bg.name) + '</b>' +
+          '<span>这类款分散在综合专区里，没有单独图册页</span></div><div class="go">›</div></a></div></div>';
+        return;
+      }
       zs.forEach(function (z) { used[z.id] = 1; });
       var pgs = zs.reduce(function (n, z) { return n + (z.pages || 0); }, 0);
       html += '<div class="gcat"><h3>' + esc(bg.name) + '<span class="cnt">' + fmt(bg.count) + ' 款 · ' + pgs + ' 页</span></h3><div class="zlist">';
@@ -1174,7 +1239,7 @@
     var host = document.getElementById('gen3d');
     if (!host) return;
     if (!canWebGL()) {
-      note3D(host, '这台设备／浏览器不支持 3D，房间改用平面示意；换台手机或电脑打开就是 3D。');
+      note3D(host, '这台设备／浏览器不支持 3D，先用平面示意看灯位；换台手机或电脑打开就是 3D', 'reg3d', r, p);
       return;
     }
     var opt = { room: r.t || 'living', on: true, t: st.temp || 0 };
@@ -1184,27 +1249,26 @@
       opt.kind = o.kind; opt.pos = o.pos; opt.strip = o.strip; opt.img = o.img; opt.w = sn.w; opt.h = sn.h;
     }
     var done = false;
+    load3D(host, '正在生成 3D 房间…');
     var to = setTimeout(function () {
       if (done) return;
-      host.classList.remove('on');
-      note3D(host, '场景加载超时，这台设备可能没开出显卡。', 'reg3d');
-    }, 12000);
+      note3D(host, '场景加载超时，先用平面示意看灯位，网好点「再试一次」', 'reg3d', r, p);
+    }, 8000);
     function go() {
       if (!document.body.contains(host) || !window.HMJRoom) return;
-      host.classList.add('on');
       window.HMJRoom.mount(host, opt).then(function (h) {
-        if (h && document.body.contains(host)) { done = true; clearTimeout(to); }
+        if (h && document.body.contains(host)) { done = true; clearTimeout(to); clear3DState(host); }
         else if (h) h.dispose();
       }).catch(function () {
-        clearTimeout(to); host.classList.remove('on');
-        note3D(host, '这台设备的显卡没跑起来，可以返回换平面配灯。', 'reg3d');
+        clearTimeout(to);
+        note3D(host, '这台设备的显卡没跑起来，先用平面示意看灯位', 'reg3d', r, p);
       });
     }
     if (window.HMJRoom) { go(); return; }
     var s = document.createElement('script');
     s.src = 'js/room3d.js?v=8';
     s.onload = go;
-    s.onerror = function () { clearTimeout(to); note3D(host, '3D 组件没加载下来，检查一下网络再试。', 'reg3d'); };
+    s.onerror = function () { clearTimeout(to); note3D(host, '3D 组件没加载下来，检查一下网络再点「再试一次」', 'reg3d', r, p); };
     document.head.appendChild(s);
   }
   function genStep(d) {
@@ -1250,8 +1314,14 @@
     for (var i = 0; i < ks.length; i++) {
       var all = prodsOfKinds([ks[i]]).filter(function (p) { return realPic(p); });
       if (!all.length) continue;
-      var fit = all.filter(function (p) { var s = specNums(p); return !s.w || s.w <= cap; });
-      var id = pickFrom(fit.length ? fit : all);
+      /* 小房间（卫生间/厨房/阳台/过道）只上单头小灯：太宽的、多头的一律不配 */
+      var fit = all.filter(function (p) {
+        var s = specNums(p);
+        if (s.w && s.w > cap) return false;
+        if (small && s.heads > 1) return false;
+        return true;
+      });
+      var id = pickFrom(fit.length ? fit : all.filter(function (p) { var s = specNums(p); return !s.w || s.w <= cap; }));
       if (id) return id;
     }
     var any = pickList(r);
@@ -1312,7 +1382,7 @@
     var html = hd(p.name, z.groupName + ' · ' + z.name, true);
     html += noPic(p)
       ? '<div class="detail-img nopic"><b>' + esc(p.model || p.id) + '</b><span>实物图补拍中 · 现货在售，可按下方「看原页」核对</span></div>'
-      : '<div class="detail-img"><img src="' + th(p.img) + '" alt="' + esc(p.name) + '"></div>';
+      : '<div class="detail-img"><img src="' + th(p.thumb) + '" alt="' + esc(p.name) + '"></div>';
     html += sceneHTML(p);
     html += '<div class="dt"><h1>' + esc(p.name) + '</h1>';
     html += '<div class="tagline"><i>品牌 ' + BRAND + '</i>' + (p.model == null ? '<i>按图款询价</i>' : (p.name.indexOf(p.model) < 0 ? '<i>型号 ' + esc(p.model) + '</i>' : '')) +
@@ -1439,9 +1509,17 @@
     setTab('cart');
     if (done && rec) {
       toastEl.classList.remove('on');
+      var rd = rec.at ? new Date(rec.at) : null;
+      var rtime = (rd && !isNaN(rd.getTime())) ? rd.toLocaleString('zh-CN', { hour12: false }) : '';
+      var ritems = (rec.items || []).map(function (it, i) {
+        var p3 = it.id ? prod(it.id) : null;
+        return '<li>' + esc(it.title || (p3 && p3.name) || it.id || '已下架款') +
+          '<i>款号 ' + esc(it.id || '-') + (it.spec ? ' · ' + esc(it.spec) : '') + ' × ' + (it.qty || 1) + '</i></li>';
+      }).join('');
       app.innerHTML = '<div class="donewrap"><div class="doneicon">✓</div><h2>询价单已提交</h2>' +
         '<div class="doneno">单号 <b>' + esc(rec.no) + '</b></div>' +
-        '<div class="donemeta">' + rec.count + ' 件 · 标价合计 ¥' + fmt(rec.total) + '（仅询价，不收款、不发货）</div>' +
+        '<div class="donemeta">' + (rtime ? esc(rtime) + ' · ' : '') + rec.count + ' 件 · 标价合计 ¥' + fmt(rec.total) + '（仅询价，不收款、不发货）</div>' +
+        (ritems ? '<ul class="doneitems">' + ritems + '</ul>' : '') +
         '<div class="donecard"><b>接下来</b><span>把清单发微信给店员，报价按款号回给你；也可以直接去店里看样。</span></div>' +
         '<button class="btn main donebtn" data-act="copyrec" data-no="' + esc(rec.no) + '">复制清单 · 发微信报价</button>' +
         '<div class="doneacts"><a class="more" href="#/cart">看我的询价</a><a class="more" href="#/home">继续逛</a></div></div>';
