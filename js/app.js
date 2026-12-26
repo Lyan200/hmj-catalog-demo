@@ -416,7 +416,7 @@
     }
     if (window.HMJRoom) { go(); return; }
     var s = document.createElement('script');
-    s.src = 'js/room3d.js?v=6';
+    s.src = 'js/room3d.js?v=8';
     s.onload = go;
     s.onerror = function () {};
     document.head.appendChild(s);
@@ -1011,7 +1011,7 @@
     }
     if (window.HMJRoom) { go(); return; }
     var s = document.createElement('script');
-    s.src = 'js/room3d.js?v=6';
+    s.src = 'js/room3d.js?v=8';
     s.onload = go;
     s.onerror = function () { host.classList.remove('on'); };
     document.head.appendChild(s);
