@@ -607,8 +607,20 @@
           new T.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, opacity: op || 0.9 }));
         m.rotation.x = -Math.PI / 2; m.position.set(x, 0.009, z); scene.add(m);
       }
+      /* 地毯：米灰底 + 一圈深色包边 + 织纹，纯色平面在地上像贴纸 */
+      var rugCv = document.createElement('canvas'); rugCv.width = rugCv.height = 128;
+      var rg = rugCv.getContext('2d');
+      rg.fillStyle = '#a99c87'; rg.fillRect(0, 0, 128, 128);
+      rg.globalAlpha = 0.07; rg.strokeStyle = '#6f6555'; rg.lineWidth = 1;
+      for (var ry2 = 0; ry2 < 128; ry2 += 2) { rg.beginPath(); rg.moveTo(0, ry2); rg.lineTo(128, ry2); rg.stroke(); }
+      rg.globalAlpha = 1;
+      rg.strokeStyle = '#8b7f6b'; rg.lineWidth = 5; rg.strokeRect(6, 6, 116, 116);
+      rg.strokeStyle = '#c4b9a5'; rg.lineWidth = 1.5; rg.strokeRect(11, 11, 106, 106);
+      var rugTex = new T.CanvasTexture(rugCv);
+      if (T.sRGBEncoding !== undefined) rugTex.encoding = T.sRGBEncoding;
+      F.rug = new T.MeshStandardMaterial({ map: rugTex, roughness: 0.96, metalness: 0 });
       function rug(w, d, x, z) {
-        var m = new T.Mesh(new T.PlaneGeometry(w, d), F.fab2);
+        var m = new T.Mesh(new T.PlaneGeometry(w, d), F.rug);
         m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z);
         m.receiveShadow = true; scene.add(m);
       }
