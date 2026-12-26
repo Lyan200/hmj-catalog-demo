@@ -705,6 +705,17 @@
   };
   var PLANS = [
     {
+      id: '1br', name: '一室一厅一卫', area: 56, tag: '单身 / 小夫妻 · 过渡首套',
+      rooms: [
+        { id: 'bal', name: '阳台', x: 6, y: 0, w: 46, h: 12, area: 4, t: 'balcony', dim: 0.72, tile: 1 },
+        { id: 'liv', name: '客厅', x: 6, y: 12, w: 46, h: 44, area: 18, t: 'living' },
+        { id: 'br1', name: '卧室', x: 52, y: 12, w: 34, h: 44, area: 14, t: 'bedroom', dim: 0.82 },
+        { id: 'kit', name: '厨房', x: 6, y: 56, w: 26, h: 26, area: 6, t: 'kitchen', tile: 1 },
+        { id: 'bat', name: '卫生间', x: 32, y: 56, w: 22, h: 26, area: 5, t: 'bath', dim: 0.85, tile: 1 },
+        { id: 'hal', name: '玄关', x: 54, y: 56, w: 32, h: 26, area: 4, t: 'hall', dim: 0.78 }
+      ]
+    },
+    {
       id: '2br', name: '两室一厅一卫', area: 89, tag: '小两口 · 首套刚需',
       rooms: [
         { id: 'bal', name: '阳台', x: 8, y: 0, w: 52, h: 12, area: 6, t: 'balcony', dim: 0.72, tile: 1 },

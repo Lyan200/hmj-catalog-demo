@@ -306,8 +306,11 @@ button.kchip{font:inherit;border:1px solid #dfe6ef}
 .plancard{display:flex;gap:12px;align-items:center;background:#fff;border-radius:16px;padding:10px;box-shadow:0 1px 5px rgba(20,40,80,.08)}
 .plancard .mini{flex:0 0 136px;width:136px;border-radius:12px;overflow:hidden;background:#e9edf2}
 .plancard .mini .rn,.plancard .mini .ra,.plancard .mini .addp{display:none}
-.plancard .mini .addc{opacity:.65}
-.plancard .mini .fbase{fill:#ccd7e3}
+.plancard .mini .addc{opacity:.5}
+.plancard .mini .fx{display:none}
+.plancard .mini .fbase{fill:#aebfd2}
+.plancard .mini .fr{fill:#fdf8ef;stroke:#ffffff;stroke-width:1.2}
+.plancard .mini .fr.tile{fill:#eef3f7}
 .plancard .pmeta{flex:1;min-width:0}
 .plancard .pmeta b{display:block;font-size:15.5px}
 .plancard .pmeta span{display:block;font-size:11.5px;color:#7b8798;margin-top:2px}
