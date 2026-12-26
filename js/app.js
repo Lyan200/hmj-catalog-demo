@@ -206,6 +206,7 @@
     var q = h.split('?')[0];
     var seg = q.split('/');
     if (io) { io.disconnect(); io = null; }
+    if (window.HMJRoom) HMJRoom.dispose();
     window.scrollTo(0, 0);
     setTab('');
     document.body.classList.toggle('ondetail', seg[0] === 'p');
@@ -367,6 +368,7 @@
     var pos = scenePos(p.kind);
     var lamp = isSheet(p.kind) ? '<i class="fx fx-strip"></i>' : lampHTML(pos);
     return '<div class="scene" id="scene" data-on="1" data-t="1">' +
+      '<div class="sc3d" id="sc3d3d"><span class="sc3d-hint">按住拖动可换视角</span></div>' +
       '<div class="sc-room t1">' +
       '<i class="sc-ceil"></i><i class="sc-wall"></i><i class="sc-floor"></i>' +
       '<i class="sc-win"></i><i class="sc-sofa"></i><i class="sc-table"></i><i class="sc-rug"></i>' +
@@ -379,8 +381,37 @@
       '<button class="sct on" data-act="temp" data-v="1">中性光 4000K</button>' +
       '<button class="sct" data-act="temp" data-v="2">白光 6500K</button>' +
       '</div>' +
-      '<div class="sc-tip">按开关可开／关灯，三个色温点一下就换 · 示意图，实际光效以实物为准</div>' +
+      '<div class="sc-tip">按开关可开／关灯，三个色温点一下就换 · 实景为示意，实际光效以实物为准</div>' +
       '</div>';
+  }
+
+  /* 3D 实景试灯：能跑 WebGL 就把 CSS 示意房间换成真 3D 空房间 */
+  function canWebGL() {
+    try {
+      var c = document.createElement('canvas');
+      return !!(window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl')));
+    } catch (e) { return false; }
+  }
+  function startScene3D(p) {
+    var sc = document.getElementById('scene'), host = document.getElementById('sc3d3d');
+    if (!sc || !host || !p || !realPic(p) || !canWebGL()) return;
+    function go() {
+      if (!document.body.contains(host) || !window.HMJRoom) return;
+      sc.classList.add('webgl');          /* 先占位显示，才能量到真实宽高 */
+      window.HMJRoom.mount(host, {
+        kind: p.kind || '', pos: scenePos(p.kind), strip: isSheet(p.kind),
+        img: th(p.img), on: sc.dataset.on === '1', t: parseInt(sc.dataset.t, 10) || 0
+      }).then(function (h) {
+        if (h && document.body.contains(host)) { /* ok */ }
+        else { sc.classList.remove('webgl'); if (h) h.dispose(); }
+      }).catch(function () { sc.classList.remove('webgl'); });
+    }
+    if (window.HMJRoom) { go(); return; }
+    var s = document.createElement('script');
+    s.src = 'js/room3d.js?v=4';
+    s.onload = go;
+    s.onerror = function () {};
+    document.head.appendChild(s);
   }
 
   /* 商品名去掉品类前缀，只留能区分的那一截（图册号/型号） */
@@ -673,6 +704,7 @@
       '<button class="btn ghost" data-act="fav" data-id="' + p.id + '">' + (isFav(p.id) ? '♥ 已收藏' : '♡ 收藏') + '</button>' +
       '<button class="btn main" data-act="add" data-id="' + p.id + '">加入询价车</button></div></div>';
     app.innerHTML = html;
+    startScene3D(p);
   }
 
   /* ---------- 搜索 ---------- */
@@ -835,6 +867,7 @@
       }
       var room = sc.querySelector('.sc-room');
       if (room) { room.className = 'sc-room t' + sc.dataset.t + (sc.dataset.on === '1' ? ' lit' : ''); }
+      if (window.HMJRoom) HMJRoom.setState(sc.dataset.on === '1', parseInt(sc.dataset.t, 10) || 0);
       return;
     }
     if (act === 'del') {
