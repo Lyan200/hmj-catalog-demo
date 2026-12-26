@@ -1404,15 +1404,17 @@
   /* 询价单转成一段可以直接发微信给店员的文字 */
   function recText(rec) {
     var L = ['【花木匠·新派照明】询价单 ' + rec.no];
-    L.push('时间：' + new Date(rec.at).toLocaleString('zh-CN', { hour12: false }));
+    var d = rec.at ? new Date(rec.at) : null;
+    L.push('时间：' + ((d && !isNaN(d.getTime())) ? d.toLocaleString('zh-CN', { hour12: false }) : (rec.t || '')));
     if (rec.name) L.push('称呼：' + rec.name);
-    L.push('电话：' + rec.tel);
-    rec.items.forEach(function (it, i) {
-      L.push((i + 1) + '. ' + it.title + '｜款号 ' + it.id + (it.model ? '｜型号 ' + it.model : '') +
+    L.push('电话：' + (rec.tel || ''));
+    (rec.items || []).forEach(function (it, i) {
+      var p2 = it.id ? prod(it.id) : null;
+      L.push((i + 1) + '. ' + (it.title || (p2 && p2.name) || it.id || '已下架款') + '｜款号 ' + (it.id || '-') + (it.model ? '｜型号 ' + it.model : '') +
         (it.spec ? '｜' + it.spec : '') + ' × ' + it.qty + '｜' + (it.price != null ? '¥' + fmt(it.price) : '面议') +
         (it.note ? '｜备注：' + it.note : ''));
     });
-    L.push('合计（标价款）：¥' + fmt(rec.total) + '（面议款另报）');
+    if (rec.total != null) L.push('合计（标价款）：¥' + fmt(rec.total) + '（面议款另报）');
     if (rec.memo) L.push('整单备注：' + rec.memo);
     return L.join('\n');
   }
@@ -1481,11 +1483,16 @@
     if (!all.length) return '';
     var html = '<div class="sec-title" style="margin-top:18px"><h3>我的询价</h3><span class="cnt">' + all.length + ' 条 · 存在本机</span></div>';
     all.slice().reverse().slice(0, 10).forEach(function (r) {
-      html += '<div class="rec"><div class="rechd"><b>' + esc(r.no) + '</b><span>' +
-        new Date(r.at).toLocaleString('zh-CN', { hour12: false }) + '</span></div>' +
-        '<div class="recmeta">' + r.count + ' 件 · ¥' + fmt(r.total) + (r.memo ? ' · ' + esc(r.memo) : '') + '</div>' +
-        '<div class="recitems">' + r.items.map(function (it) {
-          return esc(it.title) + ' <i>×' + it.qty + '</i>';
+      var items = (r.items || []).filter(Boolean);
+      var d = r.at ? new Date(r.at) : null;
+      var when = (d && !isNaN(d.getTime())) ? d.toLocaleString('zh-CN', { hour12: false }) : esc(r.t || '');
+      var cnt = r.count || items.reduce(function (a, it) { return a + (it.qty || 0); }, 0);
+      html += '<div class="rec"><div class="rechd"><b>' + esc(r.no || '—') + '</b><span>' + when + '</span></div>' +
+        '<div class="recmeta">' + cnt + ' 件' + (r.total != null ? ' · ¥' + fmt(r.total) : ' · 面议') + (r.memo ? ' · ' + esc(r.memo) : '') + '</div>' +
+        '<div class="recitems">' + items.map(function (it) {
+          var p2 = it.id ? prod(it.id) : null;
+          var nm = it.title || (p2 && p2.name) || it.id || '已下架款';
+          return esc(nm) + ' <i>×' + (it.qty || 1) + '</i>';
         }).join('、') + '</div>' +
         '<button class="btn ghost recbtn" data-act="copyrec" data-no="' + esc(r.no) + '">复制清单</button></div>';
     });
