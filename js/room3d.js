@@ -278,8 +278,8 @@
       var cam = new T.PerspectiveCamera(D < 2.7 ? 64 : 55, 1, 0.05, 40);
       cam.rotation.order = 'YXZ';
       /* 相机退到前墙外面：前墙是单面材质，从外面看不见，等于把房间剖开看 */
-      cam.position.set(W * 0.14, Math.min(1.34, H * 0.48), D2 + (D < 2.7 ? 1.10 : D * 0.20));
-      var yaw = D < 2.7 ? 0.13 : 0.24, pitch = 0.028;
+      cam.position.set(W * 0.14, Math.min(1.38, H * 0.50), D2 + (D < 2.7 ? 1.10 : D * 0.24));
+      var yaw = D < 2.7 ? 0.13 : 0.24, pitch = D < 2.7 ? 0.028 : 0.012;
       function look() { cam.rotation.y = yaw; cam.rotation.x = pitch; }
       look();
 
@@ -399,6 +399,183 @@
         glass: new T.MeshStandardMaterial({ color: 0xbcd2d8, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.22, envMapIntensity: 0.9 }),
         mirror: new T.MeshStandardMaterial({ color: 0xcbd6da, roughness: 0.05, metalness: 0.9, envMapIntensity: 1.2 })
       };
+      /* 布料贴图：斜纹 + 细颗粒。纯色块在灯下会渲成一块塑料，加了织纹才有布的感觉 */
+      function lcg(s) { return function () { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; }
+      function texFabric(base, weave, seed, rep) {
+        var S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S;
+        var g2 = cv.getContext('2d');
+        g2.fillStyle = base; g2.fillRect(0, 0, S, S);
+        g2.globalAlpha = 0.05; g2.strokeStyle = weave; g2.lineWidth = 1;
+        for (var i = -S; i < S * 2; i += 3) { g2.beginPath(); g2.moveTo(i, 0); g2.lineTo(i + S, S); g2.stroke(); }
+        g2.globalAlpha = 1;
+        var id = g2.getImageData(0, 0, S, S), dd = id.data, rnd = lcg(seed || 7);
+        for (var p = 0; p < dd.length; p += 4) {
+          var n = (rnd() - 0.5) * 20;
+          dd[p] += n; dd[p + 1] += n; dd[p + 2] += n;
+        }
+        g2.putImageData(id, 0, 0);
+        var t = new T.CanvasTexture(cv);
+        t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rep || 2, rep || 2);
+        if (T.sRGBEncoding !== undefined) t.encoding = T.sRGBEncoding;
+        t.anisotropy = 4;
+        return t;
+      }
+      function fabMat(base, weave, seed, rep) {
+        return new T.MeshStandardMaterial({ map: texFabric(base, weave, seed, rep), roughness: 0.97, metalness: 0, envMapIntensity: 0.25 });
+      }
+      F.sofa = fabMat('#5a6473', '#e8ecf2', 11, 3);
+      F.sofaC = fabMat('#6a7480', '#f2f5f8', 13, 2);
+      F.pillow = fabMat('#dbd3c5', '#fffdf8', 17, 2);
+      F.duvet = fabMat('#ece7dc', '#ffffff', 23, 3);
+      F.throwB = fabMat('#8b8172', '#f0ece4', 29, 2);
+      F.ceramic = new T.MeshStandardMaterial({ color: 0xd8d1c3, roughness: 0.42, metalness: 0.05, envMapIntensity: 0.5 });
+      F.knit = fabMat('#c3b6a2', '#f3ecdf', 37, 4);
+      /* 圆角软包：把盒子的顶点按半径收圆，法线按球面重算，接缝处也不会出棱 */
+      function rbox(w, h, d, r, mat) {
+        r = Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001);
+        var g2 = new T.BoxGeometry(w, h, d, 7, 7, 7);
+        var pos = g2.attributes.position, nrm = g2.attributes.normal;
+        var hx = w / 2 - r, hy = h / 2 - r, hz = d / 2 - r;
+        var v = new T.Vector3();
+        for (var i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i);
+          var cx = Math.max(-hx, Math.min(hx, v.x)),
+            cy = Math.max(-hy, Math.min(hy, v.y)),
+            cz = Math.max(-hz, Math.min(hz, v.z));
+          var dx = v.x - cx, dy = v.y - cy, dz = v.z - cz, L = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (L > 1e-6) v.set(cx + dx / L * r, cy + dy / L * r, cz + dz / L * r);
+          pos.setXYZ(i, v.x, v.y, v.z);
+          var ex = v.x - cx, ey = v.y - cy, ez = v.z - cz, el = Math.sqrt(ex * ex + ey * ey + ez * ez);
+          if (el > 1e-5) nrm.setXYZ(i, ex / el, ey / el, ez / el);
+          else {
+            var d1 = Math.abs(Math.abs(v.x) - w / 2), d2 = Math.abs(Math.abs(v.y) - h / 2), d3 = Math.abs(Math.abs(v.z) - d / 2);
+            if (d1 <= d2 && d1 <= d3) nrm.setXYZ(i, v.x < 0 ? -1 : 1, 0, 0);
+            else if (d2 <= d3) nrm.setXYZ(i, 0, v.y < 0 ? -1 : 1, 0);
+            else nrm.setXYZ(i, 0, 0, v.z < 0 ? -1 : 1);
+          }
+        }
+        pos.needsUpdate = true; nrm.needsUpdate = true;
+        var m = new T.Mesh(g2, mat); m.castShadow = true; m.receiveShadow = true;
+        return m;
+      }
+      function sofa(x, z, ry, sw) {
+        sw = sw || 2.05;
+        var dep = 0.92, g = new T.Group();
+        var base = rbox(sw, 0.22, dep, 0.04, F.sofa); base.position.y = 0.24; g.add(base);
+        var back = rbox(sw, 0.60, 0.17, 0.06, F.sofa);
+        back.position.set(0, 0.56, -dep / 2 + 0.085); back.rotation.x = 0.06; g.add(back);
+        [-1, 1].forEach(function (s) {
+          var arm = rbox(0.18, 0.36, dep - 0.02, 0.06, F.sofa);
+          arm.position.set(s * (sw / 2 - 0.09), 0.45, 0); g.add(arm);
+        });
+        var cw = (sw - 0.40) / 3;
+        for (var i = 0; i < 3; i++) {
+          var cxx = -sw / 2 + 0.20 + cw * (i + 0.5);
+          var cu = rbox(cw - 0.03, 0.15, dep - 0.26, 0.05, F.sofaC);
+          cu.position.set(cxx, 0.40, 0.02); g.add(cu);
+          var bk = rbox(cw - 0.04, 0.40, 0.15, 0.05, F.sofaC);
+          bk.position.set(cxx, 0.60, -dep / 2 + 0.235); bk.rotation.x = -0.12; g.add(bk);
+        }
+        var p1 = rbox(0.40, 0.38, 0.13, 0.06, F.pillow);
+        p1.position.set(-sw / 2 + 0.42, 0.62, -dep / 2 + 0.34); p1.rotation.set(-0.22, 0.26, 0.06); g.add(p1);
+        var p2 = rbox(0.40, 0.38, 0.13, 0.06, F.throwB);
+        p2.position.set(sw / 2 - 0.44, 0.62, -dep / 2 + 0.36); p2.rotation.set(-0.20, -0.30, -0.05); g.add(p2);
+        /* 靠右坐垫上搭一条毯子，再从坐沿垂下来一截 */
+        var tk1 = rbox(0.56, 0.05, 0.62, 0.025, F.knit);
+        tk1.position.set(sw / 2 - 0.36, 0.505, 0.06); tk1.rotation.z = 0.02; g.add(tk1);
+        var tk2 = rbox(0.54, 0.28, 0.045, 0.02, F.knit);
+        tk2.position.set(sw / 2 - 0.36, 0.36, dep / 2 - 0.02); tk2.rotation.x = 0.04; g.add(tk2);
+        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (p) {
+          var lg = new T.Mesh(new T.CylinderGeometry(0.015, 0.026, 0.17, 10), F.wood);
+          lg.position.set(p[0] * (sw / 2 - 0.12), 0.085, p[1] * (dep / 2 - 0.10));
+          g.add(lg);
+        });
+        g.position.set(x, 0, z); g.rotation.y = ry || 0;
+        g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        scene.add(g); return g;
+      }
+      function bed(x, z, ry) {
+        var g = new T.Group();
+        var fr = rbox(1.80, 0.24, 2.04, 0.03, F.wood); fr.position.y = 0.20; g.add(fr);
+        var mt = rbox(1.66, 0.28, 1.94, 0.08, F.white); mt.position.y = 0.44; g.add(mt);
+        /* 被子盖住脚侧 2/3，床尾压一条搭毯，被头翻一道折边 */
+        var du = rbox(1.72, 0.14, 1.52, 0.07, F.duvet); du.position.set(0, 0.60, 0.36); g.add(du);
+        var fd = rbox(1.70, 0.10, 0.24, 0.05, F.duvet); fd.position.set(0, 0.645, -0.34); fd.rotation.x = 0.06; g.add(fd);
+        var th = rbox(1.75, 0.055, 0.30, 0.03, F.knit); th.position.set(0, 0.678, 0.86); g.add(th);
+        [-1, 1].forEach(function (s) {
+          var pl = rbox(0.66, 0.40, 0.17, 0.07, F.pillow);
+          pl.position.set(s * 0.40, 0.72, -0.82); pl.rotation.x = -0.42; g.add(pl);
+          /* 前面再叠一只小花枕，床看起来才有层次 */
+          var ap = rbox(0.44, 0.34, 0.14, 0.06, F.throwB);
+          ap.position.set(s * 0.40, 0.70, -0.60); ap.rotation.set(-0.30, s * 0.12, s * 0.05); g.add(ap);
+        });
+        /* 软包床头板 */
+        var hb = rbox(1.82, 0.94, 0.11, 0.05, F.pillow); hb.position.set(0, 0.62, -1.02); g.add(hb);
+        var hbw = new T.Mesh(new T.BoxGeometry(1.86, 1.00, 0.05), F.lwood);
+        hbw.position.set(0, 0.60, -1.09); g.add(hbw);
+        g.position.set(x, 0, z); g.rotation.y = ry || 0;
+        g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        scene.add(g); return g;
+      }
+      /* 窗帘：一块带竖向褶皱的软布，挂在窗两侧 */
+      F.curtain = fabMat('#d3caba', '#f4efe6', 31, 2);
+      function curtain(z, hgt, yTop) {
+        var g2 = new T.PlaneGeometry(0.36, hgt, 16, 1);
+        var p = g2.attributes.position;
+        for (var i = 0; i < p.count; i++) {
+          p.setZ(i, Math.sin(p.getX(i) * 34) * 0.038);
+        }
+        g2.computeVertexNormals();
+        var m = new T.Mesh(g2, F.curtain);
+        m.rotation.y = Math.PI / 2;
+        m.position.set(-W2 + 0.115, yTop - hgt / 2, z);
+        m.castShadow = true; m.receiveShadow = true;
+        scene.add(m); return m;
+      }
+      function curtains() {
+        var hgt = Math.min(H - 0.30, winY + winH / 2 + 0.14);
+        curtain(winZ - winW / 2 - 0.18, hgt, hgt + 0.02);
+        curtain(winZ + winW / 2 + 0.18, hgt, hgt + 0.02);
+        /* 帘杆 */
+        var rod = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, winW + 0.66, 10), F.dark);
+        rod.rotation.x = Math.PI / 2;
+        rod.position.set(-W2 + 0.115, hgt + 0.05, winZ);
+        scene.add(rod);
+      }
+      /* 挂画：画框 + 一幅素色抽象画（自绘，不是任何现成素材） */
+      function artTexture() {
+        var cv = document.createElement('canvas'); cv.width = 220; cv.height = 150;
+        var g2 = cv.getContext('2d');
+        g2.fillStyle = '#efe9dd'; g2.fillRect(0, 0, 220, 150);
+        g2.fillStyle = '#c6b49a';
+        g2.beginPath(); g2.arc(84, 96, 52, Math.PI, 0); g2.fill();
+        g2.fillStyle = '#9aa79c';
+        g2.beginPath(); g2.arc(152, 104, 34, Math.PI, 0); g2.fill();
+        g2.fillStyle = '#b8a58c'; g2.fillRect(0, 122, 220, 28);
+        var t = new T.CanvasTexture(cv);
+        if (T.sRGBEncoding !== undefined) t.encoding = T.sRGBEncoding;
+        return t;
+      }
+      var artMat = new T.MeshStandardMaterial({ map: artTexture(), roughness: 0.9, metalness: 0, envMapIntensity: 0.2 });
+      var artFrame = new T.MeshStandardMaterial({ color: 0x4a3d31, roughness: 0.6, metalness: 0.05, envMapIntensity: 0.3 });
+      function art(w, h, x, y, z, ry) {
+        var g2 = new T.Group();
+        var f = new T.Mesh(new T.BoxGeometry(w + 0.05, h + 0.05, 0.03), artFrame); g2.add(f);
+        var cv = new T.Mesh(new T.PlaneGeometry(w, h), artMat); cv.position.z = 0.017; g2.add(cv);
+        g2.position.set(x, y, z); g2.rotation.y = ry || 0;
+        g2.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        scene.add(g2); return g2;
+      }
+      /* 床头/边几小台灯 */
+      function tableLamp(x, y, z) {
+        cy(0.055, 0.075, 0.03, x, y + 0.015, z, F.dark, 14);
+        cy(0.012, 0.012, 0.20, x, y + 0.13, z, F.dark, 8);
+        var sh = new T.Mesh(new T.CylinderGeometry(0.075, 0.105, 0.15, 16, 1, true), F.pillow);
+        sh.position.set(x, y + 0.30, z);
+        sh.material.side = T.DoubleSide;
+        scene.add(sh);
+        return sh;
+      }
       function bx(w, h, d, x, y, z, mat, ry) {
         var m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
         m.position.set(x, y, z); if (ry) m.rotation.y = ry;
@@ -437,8 +614,8 @@
       }
       function chair(x, z, ry) {
         var g = new T.Group();
-        var s1 = new T.Mesh(new T.BoxGeometry(0.44, 0.06, 0.42), F.fab2); s1.position.y = 0.44; g.add(s1);
-        var b1 = new T.Mesh(new T.BoxGeometry(0.44, 0.46, 0.06), F.fab2); b1.position.set(0, 0.67, -0.19); g.add(b1);
+        var s1 = rbox(0.44, 0.07, 0.42, 0.03, F.fab2); s1.position.y = 0.44; g.add(s1);
+        var b1 = rbox(0.44, 0.46, 0.07, 0.03, F.fab2); b1.position.set(0, 0.67, -0.19); g.add(b1);
         [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]].forEach(function (p) {
           var l1 = new T.Mesh(new T.BoxGeometry(0.045, 0.43, 0.045), F.wood);
           l1.position.set(p[0], 0.215, p[1]); g.add(l1);
@@ -452,36 +629,36 @@
       if (RY === 'living') {
         rug(2.6, 1.9, -0.15, 0.55);
         /* 沙发靠后墙正对镜头，茶几在中间，电视上右墙 */
-        bx(2.05, 0.30, 0.92, -0.15, 0.30, -D2 + 0.62, F.fab);
-        bx(2.05, 0.62, 0.20, -0.15, 0.55, -D2 + 0.16, F.fab);
-        bx(0.20, 0.20, 0.92, -1.24, 0.47, -D2 + 0.62, F.fab);
-        bx(0.20, 0.20, 0.92, 0.94, 0.47, -D2 + 0.62, F.fab);
-        bx(0.46, 0.16, 0.44, -0.62, 0.53, -D2 + 0.66, F.fabL);
-        bx(0.46, 0.16, 0.44, 0.22, 0.53, -D2 + 0.66, F.fabL);
-        bx(1.05, 0.06, 0.60, -0.15, 0.38, 0.10, F.lwood);
+        sofa(-0.15, -D2 + 0.62, 0);
         bx(0.88, 0.04, 0.46, -0.15, 0.17, 0.10, F.lwood);
         cy(0.03, 0.03, 0.20, -0.58, 0.28, -0.16, F.dark, 10);
         cy(0.03, 0.03, 0.20, 0.28, 0.28, -0.16, F.dark, 10);
         cy(0.03, 0.03, 0.20, -0.58, 0.28, 0.36, F.dark, 10);
         cy(0.03, 0.03, 0.20, 0.28, 0.28, 0.36, F.dark, 10);
+        /* 茶几上的两本书 + 一只陶碗，让台面不像一块光板 */
+        bx(0.26, 0.028, 0.19, -0.42, 0.415, 0.06, F.pillow, 0.16);
+        bx(0.23, 0.026, 0.17, -0.41, 0.442, 0.045, F.throwB, -0.10);
+        cy(0.075, 0.05, 0.055, 0.16, 0.415, 0.12, F.ceramic, 20);
         /* 电视柜 + 电视（右墙） */
         bx(0.36, 0.38, 1.90, W2 - 0.22, 0.28, -0.30, F.lwood);
         bx(0.05, 0.72, 1.22, W2 - 0.05, 1.14, -0.30, F.dark);
         plant(-W2 + 0.40, -D2 + 0.42, 1.0);
+        art(0.92, 0.62, -0.15, 1.84, -D2 + 0.03);
+        curtains();
         shadow(2.6, 1.35, -0.15, -D2 + 0.62, 0.95);
         shadow(1.35, 0.85, -0.15, 0.10, 0.8);
         shadow(0.75, 2.2, W2 - 0.22, -0.30, 0.7);
       } else if (RY === 'bedroom') {
-        bx(1.72, 0.95, 0.10, -0.10, 0.48, -D2 + 0.06, F.lwood);
-        bx(1.72, 0.34, 2.00, -0.10, 0.30, -D2 + 1.06, F.white);
-        bx(1.74, 0.14, 1.42, -0.10, 0.54, -D2 + 1.34, F.cream);
-        bx(0.62, 0.14, 0.34, -0.50, 0.56, -D2 + 0.30, F.white);
-        bx(0.62, 0.14, 0.34, 0.30, 0.56, -D2 + 0.30, F.white);
+        bed(-0.10, -D2 + 1.06, 0);
         bx(0.46, 0.44, 0.42, -1.30, 0.22, -D2 + 0.28, F.wood);
         bx(0.46, 0.44, 0.42, 1.06, 0.22, -D2 + 0.28, F.wood);
         bx(0.58, 2.05, 1.30, W2 - 0.30, 1.03, 0.55, F.lwood);
         bx(0.02, 2.00, 0.014, W2 - 0.605, 1.03, 0.55, F.wood);
-        rug(1.5, 1.1, -0.55, 0.62);
+        tableLamp(-1.30, 0.44, -D2 + 0.28);
+        tableLamp(1.06, 0.44, -D2 + 0.28);
+        art(1.00, 0.62, -0.10, 1.90, -D2 + 0.03);
+        curtains();
+        rug(1.9, 1.30, -0.35, 0.80);
         shadow(2.1, 2.4, -0.10, -D2 + 1.06, 0.95);
         shadow(0.62, 0.62, -1.30, -D2 + 0.28, 0.6);
         shadow(0.62, 0.62, 1.06, -D2 + 0.28, 0.6);
