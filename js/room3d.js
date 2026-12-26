@@ -1497,7 +1497,11 @@
         if ('sRGBEncoding' in T) tex.encoding = T.sRGBEncoding;
         tex.minFilter = T.LinearFilter;
         var mat = new T.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.22, side: T.DoubleSide });
-        var w = BOX[pos] || 0.45, h = w * (cut.h / cut.w);
+        /* 尺寸尽量按规格来（1000×… 就是 1 米宽），再按房宽和层高收一收 */
+        var w = (opt.w && opt.w > 0.15) ? Math.min(opt.w, W * 0.58) : (BOX[pos] || 0.45);
+        var h = w * (cut.h / cut.w);
+        if (pos === 'ceiling' && h > 0.52) { w *= 0.52 / h; h = 0.52; }
+        if (h > 1.6) { w *= 1.6 / h; h = 1.6; }
         var mesh = new T.Mesh(new T.PlaneGeometry(w, h), mat);
         billboards.push(mesh);
         lampRoot.add(mesh);
@@ -1510,8 +1514,12 @@
           glow.position.set(0, cy, lampZ); glow.scale.set(w * 1.45, w * 0.78, 1); glow.visible = false;
           pool.position.set(0, 0.013, lampZ); pool.scale.set(w * 2.1, w * 2.1, 1);
         } else if (pos === 'pendant') {
-          var top = H, drop = Math.min(1.05, h + 0.45);
-          cy = top - drop;
+          var top = H;
+          /* 灯底离地不低于 2.02 m：层高矮的卫生间/厨房不会垂到镜柜或台面上 */
+          var maxH = Math.max(0.22, Math.min(1.05, H - 2.10));
+          if (h > maxH) { var kp = maxH / h; w *= kp; h = maxH; mesh.scale.set(kp, kp, 1); }
+          cy = Math.min(2.02 + h / 2, H - h / 2 - 0.02);
+          var drop = Math.max(0.06, H - cy);
           mesh.position.set(0, cy, lampZ);
           var cord = new T.Mesh(new T.CylinderGeometry(0.0055, 0.0055, Math.max(0.05, drop - h / 2), 8),
             new T.MeshBasicMaterial({ color: 0x6b6259 }));
