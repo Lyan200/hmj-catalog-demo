@@ -287,3 +287,117 @@ button.kchip{font:inherit;border:1px solid #dfe6ef}
   .hero .hrow h1{font-size:19px;letter-spacing:.5px;white-space:nowrap}
   .hero .hlogo{width:92px}
 }
+
+/* ============ 效果 · 户型配灯 ============ */
+.fxban{display:flex;align-items:center;gap:10px;background:linear-gradient(135deg,#fdf4e5,#f7e3c5);
+  border:1px solid #f0dcbc;border-radius:14px;padding:12px 14px;margin:0 0 4px}
+.fxban b{font-size:14.5px;display:block;color:#6b4a17}
+.fxban span{font-size:11.5px;color:#97764a;line-height:1.45;display:block;margin-top:2px}
+.fxban em{margin-left:auto;font-style:normal;font-size:12px;color:#8a5a12;font-weight:700;flex:0 0 auto}
+.eff-hero{background:linear-gradient(135deg,#20334d,#34526f);color:#fff;border-radius:16px;padding:15px 16px;margin:6px 0 4px;
+  box-shadow:0 6px 18px rgba(25,45,80,.16)}
+.eff-hero b{font-size:17px;display:block;letter-spacing:.5px}
+.eff-hero p{margin:6px 0 10px;font-size:12.5px;color:#c9dcf0;line-height:1.55}
+.eff-steps{display:flex;gap:6px;flex-wrap:wrap}
+.eff-steps span{font-size:11.5px;background:rgba(255,255,255,.14);border-radius:20px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px}
+.eff-steps i{font-style:normal;width:15px;height:15px;border-radius:50%;background:#ffd9a8;color:#20334d;font-size:10px;font-weight:700;
+  display:inline-flex;align-items:center;justify-content:center}
+.plancards{display:grid;gap:10px;margin-bottom:8px}
+.plancard{display:flex;gap:12px;align-items:center;background:#fff;border-radius:16px;padding:10px;box-shadow:0 1px 5px rgba(20,40,80,.08)}
+.plancard .mini{flex:0 0 136px;width:136px;border-radius:12px;overflow:hidden;background:#e9edf2}
+.plancard .mini .rn,.plancard .mini .ra,.plancard .mini .addp{display:none}
+.plancard .mini .addc{opacity:.65}
+.plancard .mini .fbase{fill:#ccd7e3}
+.plancard .pmeta{flex:1;min-width:0}
+.plancard .pmeta b{display:block;font-size:15.5px}
+.plancard .pmeta span{display:block;font-size:11.5px;color:#7b8798;margin-top:2px}
+.plancard .pmeta em{display:inline-block;font-style:normal;font-size:11px;color:#7b8798;background:#f1f4f8;border-radius:20px;padding:2px 8px;margin-top:6px}
+.plancard .pmeta em.on{color:#8a5a12;background:#fdf0dc}
+.plancard .pmeta i{display:block;font-style:normal;font-size:12px;color:#2f5f8f;margin-top:6px;font-weight:600}
+.eff-tip{font-size:11.5px;color:#93a0af;line-height:1.6;margin:10px 2px 0}
+/* 户型平面图 */
+.fpwrap{background:#fff;border-radius:16px;padding:8px;box-shadow:0 1px 5px rgba(20,40,80,.08);position:relative}
+.fp{width:100%;height:auto;display:block;touch-action:manipulation}
+.fp text{font-family:inherit}
+.fp .fbase{fill:#d3dde8}
+.fp .fr{fill:#f7f2e8;stroke:#fff;stroke-width:.5}
+.fp .fr.tile{fill:#edf2f5}
+.fp.night .fbase{fill:#0b1119}
+.fp.night .fr{fill:#171f2b;stroke:#33414f}
+.fp .pk{stroke:#0a1520;stroke-opacity:.055;stroke-width:.16}
+.fp .pk2{stroke:#0a1520;stroke-opacity:.05;stroke-width:.15}
+.fp.night .pk{stroke:#ffffff;stroke-opacity:.05}
+.fp.night .pk2{stroke:#ffffff;stroke-opacity:.045}
+.fp.night .fr.tile{fill:#141c26}
+.fp .fgl{mix-blend-mode:screen}
+.fp .rm[data-act]{cursor:pointer}
+.fp .rn{font-size:3.6px;fill:#5d6b7d;font-weight:600}
+.fp.night .rn{fill:#eaf1f9;stroke:#101a26;stroke-width:.55;paint-order:stroke}
+.fp .ra{font-size:2.7px;fill:#a3aebb;font-weight:400}
+.fp.night .ra{fill:#c7d5e4;stroke:#101a26;stroke-width:.45;paint-order:stroke}
+.fp .lcard{fill:#fff}
+.fp .lchk{fill:#1f3a5f;font-weight:700}
+.fp .lm{font-size:2.4px;fill:#8a93a0;font-weight:500}
+.fp.night .lm{fill:#dfe8f2;stroke:#101a26;stroke-width:.4;paint-order:stroke}
+.fp .addc{fill:rgba(47,95,143,.07);stroke:#9fb0c2;stroke-width:.5;stroke-dasharray:1.2 1.1}
+.fp.night .addc{fill:rgba(255,255,255,.05);stroke:#4a5f77}
+.fp .addp{font-size:6px;fill:#93a3b5;font-weight:300}
+.fp.night .addp{fill:#5d7590}
+.fphint{display:block;text-align:right;font-size:10.5px;color:#93a0af;padding:4px 4px 0;pointer-events:none}
+.pctl{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:0 0 8px}
+.seg2,.seg3{display:flex;background:#fff;border-radius:12px;padding:3px;box-shadow:0 1px 4px rgba(20,40,80,.08)}
+.seg2 button,.seg3 button{height:34px;border:0;background:transparent;color:#5b6b82;font-size:12.5px;padding:0 11px;border-radius:9px;cursor:pointer}
+.seg2 button.on,.seg3 button.on{background:#1f3a5f;color:#fff;font-weight:600}
+.planlist{background:#fff;border-radius:16px;margin-top:10px;overflow:hidden;box-shadow:0 1px 5px rgba(20,40,80,.08)}
+.prow{display:flex;align-items:center;gap:9px;width:100%;border:0;border-bottom:1px solid #f2f4f7;background:#fff;
+  padding:8px 12px;text-align:left;cursor:pointer;font:inherit;min-height:54px}
+.prow:last-child{border-bottom:0}
+.prow>b{flex:0 0 56px;font-size:13px;color:#1d2733;font-weight:600}
+.prow>img,.prow>.padd{width:38px;height:38px;border-radius:9px;object-fit:contain;background:#f4f6f9;flex:0 0 38px;display:block}
+.prow>.padd{display:flex;align-items:center;justify-content:center;color:#9fb0c2;font-style:normal;font-size:17px}
+.prow .pn{flex:1;min-width:0;font-size:12px;color:#5b6b82;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow .pp{flex:0 0 auto;font-size:12.5px;color:#c0392b;font-weight:700}
+.plansum{font-size:12.5px;color:#5b6b82;background:#fff;border-radius:12px;margin-top:10px;padding:10px 12px;
+  box-shadow:0 1px 4px rgba(20,40,80,.06)}
+.plansum b{color:#1f3a5f;font-size:14px}
+.plansp{height:62px}
+.dock2{position:fixed;left:0;right:0;bottom:calc(50px + env(safe-area-inset-bottom));z-index:45;background:rgba(255,255,255,.97);
+  box-shadow:0 -2px 10px rgba(20,40,80,.08);padding:8px 12px}
+.dock2 .inner{max-width:696px;margin:0 auto;display:flex;gap:8px}
+.dock2 .btn{height:44px}
+.dock2 .btn.ghost{flex:0 0 62px;font-size:14px}
+.dock2 .btn.mid{flex:1;background:#eef3f9;color:#1f3a5f;font-size:14px}
+/* 选灯面板 */
+#psheet{display:none}
+#psheet.on{display:block}
+.pmask{position:fixed;inset:0;background:rgba(12,20,32,.48);z-index:60;animation:pfade .18s}
+.ppanel{position:fixed;left:0;right:0;bottom:0;z-index:61;max-width:720px;margin:0 auto;background:#fff;
+  border-radius:18px 18px 0 0;max-height:78vh;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom);
+  animation:ppup .22s ease-out;box-shadow:0 -6px 24px rgba(15,30,55,.2)}
+@keyframes pfade{from{opacity:0}to{opacity:1}}
+@keyframes ppup{from{transform:translateY(28px);opacity:.5}to{transform:none;opacity:1}}
+.phead{display:flex;align-items:flex-start;gap:10px;padding:14px 14px 8px}
+.phead b{font-size:16px;display:block}
+.phead span{font-size:11.5px;color:#7b8798}
+.phead .px{margin-left:auto;width:40px;height:40px;flex:0 0 40px;border:0;border-radius:50%;background:#f1f4f8;color:#5b6b82;font-size:14px;cursor:pointer}
+.pchips{display:flex;gap:6px;overflow-x:auto;padding:0 14px 10px;-webkit-overflow-scrolling:touch}
+.pchip{flex:0 0 auto;height:34px;padding:0 12px;border:1px solid #e2e8f0;background:#fff;border-radius:17px;font-size:12.5px;color:#4a5b6e;cursor:pointer}
+.pchip em{font-style:normal;color:#9aa7b6;font-size:10.5px;margin-left:3px}
+.pchip.on{background:#1f3a5f;border-color:#1f3a5f;color:#fff}
+.pchip.on em{color:#c9dcf0}
+.pgrid2{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 14px 12px;overflow-y:auto;flex:1;min-height:80px}
+.pitem{position:relative;border:1px solid #eef1f5;border-radius:12px;background:#fff;padding:6px 6px 8px;text-align:left;cursor:pointer;font:inherit}
+.pitem img{width:100%;aspect-ratio:1/1;object-fit:contain;background:#f7f9fb;border-radius:8px}
+.pitem b{display:block;font-size:11px;font-weight:500;color:#3c4a5a;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pitem .pr{display:block;font-size:11.5px;color:#c0392b;font-weight:700;margin-top:1px}
+.pitem.on{border-color:#1f3a5f;box-shadow:0 0 0 2px rgba(31,58,95,.14)}
+.pitem .ok{position:absolute;top:6px;right:6px;font-style:normal;font-size:9.5px;background:#1f3a5f;color:#fff;border-radius:8px;padding:1px 5px}
+.pfoot2{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid #f1f4f8}
+.pclear{height:42px;border:0;border-radius:10px;background:#f1f4f8;color:#5b6b82;font-size:12.5px;padding:0 14px;cursor:pointer}
+.pall{margin-left:auto;font-size:12.5px;color:#2f5f8f;font-weight:600}
+@media (max-width:374px){
+  #tabbar a{font-size:9.5px}
+  #tabbar a i{font-size:15px}
+  .plancard .mini{flex:0 0 112px;width:112px}
+  .seg2 button,.seg3 button{padding:0 8px;font-size:11.5px}
+}

@@ -207,6 +207,8 @@
     var seg = q.split('/');
     if (io) { io.disconnect(); io = null; }
     if (window.HMJRoom) HMJRoom.dispose();
+    if (window._sheet) closeSheet();
+    CURPLAN = '';
     window.scrollTo(0, 0);
     setTab('');
     document.body.classList.toggle('ondetail', seg[0] === 'p');
@@ -225,6 +227,7 @@
     if (seg[0] === 'search') return viewSearch(decodeURIComponent((seg.slice(1).join('/') || '')));
     if (seg[0] === 'album') return seg.length > 2 ? viewAlbum(decodeURIComponent(seg[1]), parseInt(seg[2], 10)) : viewAlbumIndex();
     if (seg[0] === 'fav') return viewFav();
+    if (seg[0] === 'effect') return seg[1] ? viewPlan(decodeURIComponent(seg[1])) : viewEffect();
     if (seg[0] === 'cart') return viewCart();
     location.hash = '#/home';
   }
@@ -250,6 +253,8 @@
       '<div><b>24H</b><span>发货 · 现货供应</span></div></div>' +
       '<div class="hstat">全册 ' + fmt(st.products || D.products.length) + ' 款 · ' + (st.pages || D.pages.length) + ' 页图册 · ' +
       BIGLIST.length + ' 大类 ' + (D.categories.reduce(function (n, c) { return n + c.children.length; }, 0)) + ' 专区</div></div>';
+    html += '<a class="fxban" href="#/effect"><div><b>效果 · 户型配灯</b>' +
+      '<span>选两室／三室／四室，点房间配灯，看开灯后的真实效果</span></div><em>去配灯 ›</em></a>';
     html += '<div class="sec-title"><h3>按大类选灯</h3><a href="#/category">全部分类 ›</a></div>' + kingGrid();
     html += '<div class="sec-title"><h3>热门专区</h3><a href="#/album">按图册翻 ›</a></div><div class="hot">';
     hot.forEach(function (z) {
@@ -682,6 +687,311 @@
     img.style.transform = 'translate(' + Z.x + 'px,' + Z.y + 'px) scale(' + Z.s + ')';
   }
 
+  /* ==================================================================
+     效果 · 户型配灯
+     选户型 → 点房间挑灯（自动只给适合这间房的品类）→ 昼夜 + 三色温看光效
+     配好的方案存本机 localStorage: hmj_plan = { <planId>: {temp,night,rooms:{rid:pid}} }
+     ================================================================== */
+  var TEMPC = ['#ffb257', '#ffd9a8', '#e6f1ff'];
+  var ROOMKIND = {
+    living:  ['吸顶灯', '吊灯', '小吊灯', '水晶吸顶灯', '异形吸顶灯', '风扇灯', '红木吸顶灯', '落地灯', '灯带'],
+    dining:  ['餐吊灯', '小吊灯', '吊灯', '吸顶灯', '风扇灯'],
+    kitchen: ['吸顶灯', '三防灯', '筒射灯', '灯带'],
+    bath:    ['吸顶灯', '浴霸', '三防灯', '筒射灯'],
+    bedroom: ['吸顶灯', '水晶吸顶灯', '小吊灯', '吊灯', '壁灯', '台灯', '落地灯'],
+    study:   ['吸顶灯', '台灯', '吊灯', '小吊灯', '落地灯', '线条灯'],
+    balcony: ['吸顶灯', '三防灯', '筒射灯'],
+    hall:    ['筒射灯', '吸顶灯', '灯带']
+  };
+  var PLANS = [
+    {
+      id: '2br', name: '两室一厅一卫', area: 89, tag: '小两口 · 首套刚需',
+      rooms: [
+        { id: 'bal', name: '阳台', x: 8, y: 0, w: 52, h: 12, area: 6, t: 'balcony', dim: 0.72, tile: 1 },
+        { id: 'liv', name: '客厅', x: 8, y: 12, w: 52, h: 44, area: 23, t: 'living' },
+        { id: 'din', name: '餐厅', x: 60, y: 12, w: 32, h: 26, area: 8, t: 'dining', dim: 0.9 },
+        { id: 'kit', name: '厨房', x: 60, y: 38, w: 32, h: 18, area: 6, t: 'kitchen', tile: 1 },
+        { id: 'hal', name: '过道', x: 92, y: 12, w: 20, h: 44, area: 9, t: 'hall', dim: 0.78 },
+        { id: 'br1', name: '主卧', x: 8, y: 56, w: 44, h: 36, area: 16, t: 'bedroom', dim: 0.82 },
+        { id: 'br2', name: '次卧', x: 52, y: 56, w: 40, h: 36, area: 14, t: 'bedroom', dim: 0.82 },
+        { id: 'bat', name: '卫生间', x: 92, y: 56, w: 20, h: 36, area: 7, t: 'bath', dim: 0.85, tile: 1 }
+      ]
+    },
+    {
+      id: '3br', name: '三室一厅两卫', area: 118, tag: '三口之家 · 主流改善',
+      rooms: [
+        { id: 'bal', name: '阳台', x: 6, y: 0, w: 58, h: 11, area: 6, t: 'balcony', dim: 0.72, tile: 1 },
+        { id: 'liv', name: '客厅', x: 6, y: 11, w: 58, h: 46, area: 27, t: 'living' },
+        { id: 'din', name: '餐厅', x: 64, y: 11, w: 34, h: 24, area: 8, t: 'dining', dim: 0.9 },
+        { id: 'kit', name: '厨房', x: 64, y: 35, w: 34, h: 22, area: 8, t: 'kitchen', tile: 1 },
+        { id: 'hal', name: '过道', x: 98, y: 11, w: 18, h: 46, area: 8, t: 'hall', dim: 0.78 },
+        { id: 'br1', name: '主卧', x: 6, y: 57, w: 46, h: 43, area: 18, t: 'bedroom', dim: 0.82 },
+        { id: 'br2', name: '次卧', x: 52, y: 57, w: 36, h: 43, area: 14, t: 'bedroom', dim: 0.82 },
+        { id: 'br3', name: '儿童房', x: 88, y: 57, w: 28, h: 43, area: 12, t: 'bedroom', dim: 0.8 },
+        { id: 'bat1', name: '主卫', x: 116, y: 57, w: 18, h: 22, area: 4, t: 'bath', dim: 0.85, tile: 1 },
+        { id: 'bat2', name: '客卫', x: 116, y: 79, w: 18, h: 21, area: 4, t: 'bath', dim: 0.85, tile: 1 }
+      ]
+    },
+    {
+      id: '4br', name: '四室一厅两卫', area: 143, tag: '二孩 / 三代同住',
+      rooms: [
+        { id: 'bal', name: '阳台', x: 6, y: 0, w: 66, h: 11, area: 7, t: 'balcony', dim: 0.72, tile: 1 },
+        { id: 'liv', name: '客厅', x: 6, y: 11, w: 66, h: 48, area: 30, t: 'living' },
+        { id: 'din', name: '餐厅', x: 72, y: 11, w: 36, h: 24, area: 9, t: 'dining', dim: 0.9 },
+        { id: 'kit', name: '厨房', x: 72, y: 35, w: 36, h: 24, area: 9, t: 'kitchen', tile: 1 },
+        { id: 'hal', name: '过道', x: 108, y: 11, w: 26, h: 48, area: 9, t: 'hall', dim: 0.78 },
+        { id: 'br1', name: '主卧', x: 6, y: 59, w: 52, h: 45, area: 22, t: 'bedroom', dim: 0.82 },
+        { id: 'br2', name: '次卧', x: 58, y: 59, w: 36, h: 45, area: 15, t: 'bedroom', dim: 0.82 },
+        { id: 'br3', name: '儿童房', x: 94, y: 59, w: 32, h: 45, area: 13, t: 'bedroom', dim: 0.8 },
+        { id: 'std', name: '书房', x: 126, y: 59, w: 28, h: 45, area: 11, t: 'study', dim: 0.88 },
+        { id: 'bat1', name: '主卫', x: 134, y: 11, w: 20, h: 24, area: 4, t: 'bath', dim: 0.85, tile: 1 },
+        { id: 'bat2', name: '客卫', x: 134, y: 35, w: 20, h: 24, area: 4, t: 'bath', dim: 0.85, tile: 1 }
+      ]
+    }
+  ];
+  var PST = load('hmj_plan', {});   /* 各户型的配灯方案 */
+  var CURPLAN = '';                 /* 当前户型 id */
+
+  function planOf(id) { for (var i = 0; i < PLANS.length; i++) if (PLANS[i].id === id) return PLANS[i]; return null; }
+  function roomOf(plan, rid) { for (var i = 0; i < plan.rooms.length; i++) if (plan.rooms[i].id === rid) return plan.rooms[i]; return null; }
+  function planState(id) {
+    var s = PST[id];
+    if (!s || typeof s !== 'object') s = PST[id] = {};
+    if (typeof s.temp !== 'number') s.temp = 1;
+    if (s.night == null) s.night = 1;
+    if (!s.rooms || typeof s.rooms !== 'object') s.rooms = {};
+    return s;
+  }
+  function savePlan() { save('hmj_plan', PST); }
+  function rkinds(r) { return (ROOMKIND[r.t] || []).filter(function (k) { return KIND[k] && KIND[k].prods.length; }); }
+  function prodsOfKinds(kinds) {
+    var seen = {}, out = [];
+    kinds.forEach(function (k) {
+      ((KIND[k] || {}).prods || []).forEach(function (p) { if (!seen[p.id]) { seen[p.id] = 1; out.push(p); } });
+    });
+    return out;
+  }
+  /* 有图有价的排前面：客户先看能直接报钱的 */
+  function sortPick(list) {
+    var a = [], b = [], c = [];
+    list.forEach(function (p) { if (realPic(p) && p.price != null) a.push(p); else if (realPic(p)) b.push(p); else c.push(p); });
+    return a.concat(b, c);
+  }
+  function pickList(r, kinds) { return sortPick(prodsOfKinds(kinds || rkinds(r))); }
+  function shortModel(p) {
+    var s = String(p.model || nmTail(p) || '').replace(/\s+/g, ' ');
+    return s.length > 12 ? s.slice(0, 12) + '…' : s;
+  }
+  function planBox(plan) {
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    plan.rooms.forEach(function (r) {
+      if (r.x < x0) x0 = r.x; if (r.y < y0) y0 = r.y;
+      if (r.x + r.w > x1) x1 = r.x + r.w; if (r.y + r.h > y1) y1 = r.y + r.h;
+    });
+    return [x0 - 1.8, y0 - 1.8, (x1 - x0) + 3.6, (y1 - y0) + 3.6];
+  }
+
+  /* 户型平面图：SVG 画，房间点得动；夜里每间按配的灯打一片光 */
+  function fpSVG(plan, opts) {
+    opts = opts || {};
+    var st = planState(plan.id);
+    var night = opts.night != null ? opts.night : !!st.night;
+    var tc = TEMPC[st.temp || 0] || TEMPC[1];
+    var bx = planBox(plan);
+    var s = '<svg class="fp' + (night ? ' night' : ' day') + '" viewBox="' + bx.join(' ') +
+      '" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">';
+    s += '<defs><filter id="fsh" x="-40%" y="-40%" width="180%" height="180%">' +
+      '<feDropShadow dx="0" dy=".7" stdDeviation=".9" flood-color="#000" flood-opacity=".38"/></filter>' +
+      '<pattern id="pwood" width="9" height="2.6" patternUnits="userSpaceOnUse">' +
+      '<line class="pk" x1="0" y1="1.3" x2="9" y2="1.3"/><line class="pk" x1="4.5" y1="0" x2="4.5" y2="1.3"/></pattern>' +
+      '<pattern id="ptile" width="3.4" height="3.4" patternUnits="userSpaceOnUse">' +
+      '<rect class="pk2" x="0" y="0" width="3.4" height="3.4" fill="none"/></pattern>';
+    plan.rooms.forEach(function (r) {
+      var rad = Math.max(9, Math.min(r.w, r.h) * 0.62);
+      s += '<radialGradient id="g_' + plan.id + '_' + r.id + '" gradientUnits="userSpaceOnUse" cx="' +
+        (r.x + r.w / 2) + '" cy="' + (r.y + r.h / 2) + '" r="' + rad + '">' +
+        '<stop offset="0" stop-color="#fff8ec" stop-opacity=".96"/>' +
+        '<stop offset=".32" stop-color="' + tc + '" stop-opacity=".66"/>' +
+        '<stop offset=".68" stop-color="' + tc + '" stop-opacity=".2"/>' +
+        '<stop offset="1" stop-color="' + tc + '" stop-opacity="0"/>' +
+        '</radialGradient>';
+    });
+    s += '</defs>';
+    s += '<rect class="fbase" x="' + bx[0] + '" y="' + bx[1] + '" width="' + bx[2] + '" height="' + bx[3] + '"/>';
+    plan.rooms.forEach(function (r) {
+      var pid = st.rooms[r.id], p = pid && MAP[pid];
+      var lit = !!(p && night);
+      s += '<g class="rm' + (p ? ' has' : '') + '"' + (opts.interactive ? ' data-act="planroom" data-room="' + r.id + '"' : '') + '>';
+      s += '<rect class="fr' + (r.tile ? ' tile' : '') + '" x="' + (r.x + 0.9) + '" y="' + (r.y + 0.9) + '" width="' +
+        (r.w - 1.8) + '" height="' + (r.h - 1.8) + '" rx="1"/>';
+      s += '<rect class="fx" x="' + (r.x + 0.9) + '" y="' + (r.y + 0.9) + '" width="' + (r.w - 1.8) + '" height="' +
+        (r.h - 1.8) + '" rx="1" fill="url(#' + (r.tile ? 'ptile' : 'pwood') + ')"/>';
+      if (lit) {
+        s += '<rect class="fgl" x="' + (r.x + 0.9) + '" y="' + (r.y + 0.9) + '" width="' + (r.w - 1.8) + '" height="' +
+          (r.h - 1.8) + '" fill="url(#g_' + plan.id + '_' + r.id + ')" opacity="' + ((r.dim || 1) * 0.95).toFixed(2) + '"/>';
+      }
+      if (p) {
+        var cx = r.x + r.w / 2, cy = r.y + r.h / 2 - (r.h > 30 ? 1.4 : 0.4);
+        var sz = Math.min(12.5, r.w * 0.4, r.h * 0.4);
+        s += '<rect class="lcard" x="' + (cx - sz / 2) + '" y="' + (cy - sz / 2) + '" width="' + sz + '" height="' +
+          sz + '" rx="' + (sz * 0.22) + '" filter="url(#fsh)"/>';
+        if (realPic(p)) {
+          s += '<image href="' + th(p.thumb) + '" x="' + (cx - sz / 2 + 0.9) + '" y="' + (cy - sz / 2 + 0.9) + '" width="' +
+            (sz - 1.8) + '" height="' + (sz - 1.8) + '" preserveAspectRatio="xMidYMid meet"/>';
+        } else {
+          s += '<text class="lchk" x="' + cx + '" y="' + (cy + sz * 0.16) + '" text-anchor="middle" font-size="' + (sz * 0.44) + '">✓</text>';
+        }
+      } else {
+        var mx = r.h < 16 ? (r.x + r.w - 9) : (r.x + r.w / 2), my = r.y + r.h / 2;
+        var rr = Math.min(6.5, r.w * 0.2, r.h * 0.2);
+        s += '<circle class="addc" cx="' + mx + '" cy="' + my + '" r="' + rr + '"/>';
+        s += '<text class="addp" x="' + mx + '" y="' + (my + rr * 0.34) + '" text-anchor="middle">＋</text>';
+      }
+      s += '<text class="rn" x="' + (r.x + 3.2) + '" y="' + (r.y + r.h - 3) + '">' + esc(r.name) +
+        (r.w < 26 ? '' : '<tspan class="ra" dx="1.6">' + r.area + '㎡</tspan>') + '</text>';
+      s += '</g>';
+    });
+    return s + '</svg>';
+  }
+
+  function viewEffect() {
+    setTab('effect');
+    var html = brandbar();
+    html += '<div class="eff-hero"><b>整屋配灯 · 先看效果再询价</b>' +
+      '<p>挑一个户型，点房间选灯，开灯后这间屋子亮成什么样，直接看。</p>' +
+      '<div class="eff-steps"><span><i>1</i>选户型</span><span><i>2</i>点房间配灯</span><span><i>3</i>看夜间光效</span></div></div>';
+    html += '<div class="sec-title"><h3>选户型</h3><span class="cnt">点进去配灯</span></div><div class="plancards">';
+    PLANS.forEach(function (pl) {
+      var st = planState(pl.id), n = 0;
+      pl.rooms.forEach(function (r) { if (st.rooms[r.id] && MAP[st.rooms[r.id]]) n++; });
+      html += '<a class="plancard" href="#/effect/' + pl.id + '">' +
+        '<div class="mini">' + fpSVG(pl, { night: false }) + '</div>' +
+        '<div class="pmeta"><b>' + esc(pl.name) + '</b>' +
+        '<span>约 ' + pl.area + '㎡ · ' + pl.rooms.length + ' 个空间</span>' +
+        '<span>' + esc(pl.tag) + '</span>' +
+        '<em class="' + (n ? 'on' : '') + '">' + (n ? '已配 ' + n + '/' + pl.rooms.length + ' 间' : '还没配灯') + '</em>' +
+        '<i>进去配灯 ›</i></div></a>';
+    });
+    html += '</div>';
+    html += '<div class="eff-tip">配好的方案存在这台手机上，下次进来还在。价格是图册指导价，实际以门店开单为准。</div>';
+    app.innerHTML = html;
+  }
+
+  function viewPlan(id) {
+    var plan = planOf(id);
+    if (!plan) { location.hash = '#/effect'; return; }
+    setTab('effect');
+    CURPLAN = plan.id;
+    var st = planState(plan.id);
+    var n = 0, total = 0, qn = 0;
+    plan.rooms.forEach(function (r) {
+      var p = st.rooms[r.id] && MAP[st.rooms[r.id]];
+      if (!p) return;
+      n++;
+      if (p.price != null) total += p.price; else qn++;
+    });
+    var html = hd(plan.name + ' · 配灯', '约 ' + plan.area + '㎡ · ' + plan.rooms.length + ' 个空间', true);
+    html += '<div class="pctl">' +
+      '<div class="seg2"><button class="' + (st.night ? '' : 'on') + '" data-act="planmode" data-v="0">白天</button>' +
+      '<button class="' + (st.night ? 'on' : '') + '" data-act="planmode" data-v="1">夜晚</button></div>' +
+      '<div class="seg3">' + ['暖光', '中性', '白光'].map(function (t, i) {
+        return '<button class="' + (st.temp === i ? 'on' : '') + '" data-act="plantemp" data-v="' + i + '">' + t + '</button>';
+      }).join('') + '</div></div>';
+    html += '<div class="fpwrap">' + fpSVG(plan, { interactive: true }) +
+      '<span class="fphint">' + (st.night ? '夜间光效示意 · 点任何一间挑灯' : '白天模式 · 点任何一间挑灯') + '</span></div>';
+    html += '<div class="planlist">';
+    plan.rooms.forEach(function (r) {
+      var p = st.rooms[r.id] && MAP[st.rooms[r.id]];
+      html += '<button class="prow" data-act="planroom" data-room="' + r.id + '">' +
+        '<b>' + esc(r.name) + '</b>' +
+        (p && realPic(p) ? '<img src="' + th(p.thumb) + '" alt="">' : '<i class="padd">＋</i>') +
+        '<span class="pn">' + (p ? esc(p.name) : '还没配灯 · 点这里选') + '</span>' +
+        '<span class="pp">' + (p ? priceTxt(p) : '') + '</span></button>';
+    });
+    html += '</div>';
+    html += '<div class="plansum">已配 <b>' + n + '</b>/' + plan.rooms.length + ' 间 · 指导价合计 <b>¥' + fmt(total) + '</b>' +
+      (qn ? ' · ' + qn + ' 间需询价' : '') + '</div>';
+    html += '<div class="plansp"></div><div class="dock2"><div class="inner">' +
+      '<button class="btn ghost" data-act="planclear">清空</button>' +
+      '<button class="btn mid" data-act="planauto">一键配齐</button>' +
+      '<button class="btn main" data-act="plancart"' + (n ? '' : ' disabled') + '>加入询价车(' + n + ')</button>' +
+      '</div></div>';
+    app.innerHTML = html;
+  }
+
+  /* 只重绘本页，不动滚动位置 */
+  function refreshPlan() {
+    if (!CURPLAN) return;
+    var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+    viewPlan(CURPLAN);
+    window.scrollTo(0, y);
+  }
+
+  /* 每间房最常见的那款：取允许品类里第一款的中位价 */
+  function autoPick(r, used) {
+    used = used || {};
+    var ks = rkinds(r);
+    var lo = (/^(bath|kit|balcony|hall)$/).test(r.t) ? 0.16 : 0.42;
+    for (var i = 0; i < ks.length; i++) {
+      var list = sortPick(prodsOfKinds([ks[i]])).filter(function (p) { return p.price != null && realPic(p); });
+      if (!list.length) continue;
+      var idx = Math.min(list.length - 1, Math.floor(list.length * lo));
+      for (var j = 0; j < list.length; j++) {
+        var p = list[(idx + j) % list.length];
+        if (!used[p.id]) return p.id;
+      }
+      return list[idx].id;
+    }
+    var any = pickList(r);
+    return any.length ? any[0].id : '';
+  }
+
+  /* ---------- 选灯面板（底部弹出） ---------- */
+  function sheetEl() {
+    var el = document.getElementById('psheet');
+    if (!el) { el = document.createElement('div'); el.id = 'psheet'; document.body.appendChild(el); }
+    return el;
+  }
+  function openRoom(planId, rid) {
+    var plan = planOf(planId); if (!plan) return;
+    var r = roomOf(plan, rid); if (!r) return;
+    var ks = rkinds(r);
+    if (!ks.length) { toast('这间房没有可配的灯具'); return; }
+    window._sheet = { plan: planId, room: rid, kind: ks[0] };
+    paintSheet();
+  }
+  function closeSheet() {
+    var el = document.getElementById('psheet');
+    if (el) { el.className = ''; el.innerHTML = ''; }
+    window._sheet = null;
+  }
+  function paintSheet() {
+    var sh = window._sheet; if (!sh) return;
+    var plan = planOf(sh.plan), r = roomOf(plan, sh.room), st = planState(sh.plan);
+    var ks = rkinds(r), cur = st.rooms[r.id] || '';
+    var list = pickList(r, [sh.kind]).slice(0, 30);
+    var el = sheetEl();
+    el.className = 'on';
+    el.innerHTML = '<div class="pmask" data-act="sheetclose"></div><div class="ppanel">' +
+      '<div class="phead"><div><b>' + esc(r.name) + ' · 选灯</b>' +
+      '<span>' + r.area + '㎡ · 已装：' + (cur && MAP[cur] ? esc(shortModel(MAP[cur])) : '还没有') + '</span></div>' +
+      '<button class="px" data-act="sheetclose" aria-label="关闭">✕</button></div>' +
+      '<div class="pchips">' + ks.map(function (k) {
+        return '<button class="pchip' + (k === sh.kind ? ' on' : '') + '" data-act="plankind" data-v="' + esc(k) + '">' +
+          esc(k) + '<em>' + ((KIND[k] || {}).prods || []).length + '</em></button>';
+      }).join('') + '</div>' +
+      '<div class="pgrid2">' + list.map(function (p) {
+        return '<button class="pitem' + (p.id === cur ? ' on' : '') + '" data-act="apply" data-pid="' + p.id + '">' +
+          '<img loading="lazy" src="' + th(p.thumb) + '" alt="">' +
+          '<b>' + esc(shortModel(p)) + '</b><span class="pr">' + priceTxt(p) + '</span>' +
+          (p.id === cur ? '<i class="ok">✓ 已选</i>' : '') + '</button>';
+      }).join('') + '</div>' +
+      '<div class="pfoot2">' +
+      (cur ? '<button class="pclear" data-act="apply" data-pid="">这间先不装</button>' : '') +
+      '<a class="pall" href="#/kind/' + encodeURIComponent(sh.kind) + '">看全部 ' + esc(sh.kind) + ' ›</a></div>' +
+      '</div>';
+  }
+
   /* ---------- 详情 ---------- */
   function viewDetail(id) {
     var p = prod(id);
@@ -833,7 +1143,7 @@
     var el = e.target.closest('[data-act]');
     // 搜型号等表单里的按钮交给 submit
     if (!el) return;
-    var act = el.dataset.act;
+    var act = el.getAttribute('data-act');
     if (act === 'back') { e.preventDefault(); history.length > 1 ? history.back() : (location.hash = '#/home'); return; }
     if (act === 'fav') {
       e.preventDefault(); e.stopPropagation();
@@ -883,6 +1193,50 @@
       save('hmj_cart', S.cart); updateBadge(); viewCart(); return;
     }
     if (act === 'submit') { submitOrder(); return; }
+    /* —— 效果 · 户型配灯 —— */
+    if (act === 'planroom') { openRoom(CURPLAN, el.getAttribute('data-room')); return; }
+    if (act === 'sheetclose') { closeSheet(); return; }
+    if (act === 'plankind') { if (window._sheet) { window._sheet.kind = el.getAttribute('data-v'); paintSheet(); } return; }
+    if (act === 'apply') {
+      var sh = window._sheet; if (!sh) return;
+      var pst = planState(sh.plan), apid = el.getAttribute('data-pid');
+      if (apid) pst.rooms[sh.room] = apid; else delete pst.rooms[sh.room];
+      savePlan(); closeSheet(); refreshPlan();
+      toast(apid ? '装好了，看光效' : '这间先空着');
+      return;
+    }
+    if (act === 'planmode') { planState(CURPLAN).night = el.getAttribute('data-v') === '1' ? 1 : 0; savePlan(); refreshPlan(); return; }
+    if (act === 'plantemp') { planState(CURPLAN).temp = parseInt(el.getAttribute('data-v'), 10) || 0; savePlan(); refreshPlan(); return; }
+    if (act === 'planauto') {
+      var apl = planOf(CURPLAN), ast = planState(CURPLAN), added = 0, used = {};
+      if (!apl) return;
+      apl.rooms.forEach(function (r) { if (ast.rooms[r.id] && MAP[ast.rooms[r.id]]) used[ast.rooms[r.id]] = 1; });
+      apl.rooms.forEach(function (r) {
+        if (ast.rooms[r.id] && MAP[ast.rooms[r.id]]) return;
+        var pid2 = autoPick(r, used);
+        if (pid2) { ast.rooms[r.id] = pid2; used[pid2] = 1; added++; }
+      });
+      savePlan(); refreshPlan();
+      toast(added ? '按常见做法配好 ' + added + ' 间，可逐间换' : '每一间都配好了');
+      return;
+    }
+    if (act === 'planclear') {
+      if (!confirm('清空这个户型的配灯？')) return;
+      planState(CURPLAN).rooms = {}; savePlan(); refreshPlan(); toast('已清空');
+      return;
+    }
+    if (act === 'plancart') {
+      var cpl = planOf(CURPLAN), cst = planState(CURPLAN), kn = 0;
+      if (!cpl) return;
+      cpl.rooms.forEach(function (r) {
+        var p = cst.rooms[r.id] && MAP[cst.rooms[r.id]];
+        if (p) { addCart(p.id, true); kn++; }
+      });
+      updateBadge();
+      toast('已把 ' + kn + ' 款灯放进询价车');
+      location.hash = '#/cart';
+      return;
+    }
     if (act === 'ksort') {
       var v = el.dataset.v;
       if (!LK.kind || LK.sort === v) return;
