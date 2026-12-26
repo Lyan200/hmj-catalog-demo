@@ -531,6 +531,8 @@ button.kchip{font:inherit;border:1px solid #dfe6ef}
 .bigcard{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:10px;
   box-shadow:0 1px 4px rgba(20,40,80,.07);min-height:76px}
 .bigcard img,.bigcard i{width:56px;height:56px;flex:0 0 56px;border-radius:10px;object-fit:cover;background:#eef1f5}
+.bigcard i.ph{display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;
+  line-height:1.2;color:#5f6c7d;text-align:center;padding:3px;box-sizing:border-box;letter-spacing:0}
 .bigcard div{min-width:0}
 .bigcard b{display:block;font-size:14px;color:#1d2733}
 .bigcard span{display:block;font-size:11.5px;color:#5f6c7d;margin-top:3px}

@@ -48,10 +48,12 @@
     '开关插座': '05-002-01', '异形吸顶灯': '08-027-02', '水晶吊灯': '17-002-01', '户外壁灯': '24-003-01',
     '落地灯': '23-011-01', '筒射灯': '05-011-02', '花洒': '25-002-01', '油烟机': '25-004-01',
     '楼梯长吊灯': '15-001-01', '台灯': '23-009-02', '藤编吊灯': '26-001-01', '智能门锁': '25-001-03',
-    '燃气灶': '25-005-01', '线条灯': '24-014-02', '地埋灯': '24-017-01', '灯带': '05-018-16',
+    '燃气灶': '25-005-01', '线条灯': '24-014-02', '地埋灯': '24-017-01',
     '晾衣架': '05-020-01', '浴霸': '03-002-01', '三防灯': '13-019-01', '户外柱头灯': '24-011-01',
     '空气净化灯': '27-001-01'
   };
+  /* 图册里这几类没有能当封面的实拍（灯带那几页配的是浴霸图），大类卡片改用文字块 */
+  var KINDNOPIC = { '灯带': 1 };
   var BIG = {};               // 大类 -> {name,count,kinds:[{name,count}]}
   var BIGLIST = [];           // 大类列表（按款数降序）
   var BIGOF = {};             // 小类 -> 大类名
@@ -176,13 +178,16 @@
       });
     });
     Object.keys(KIND).forEach(function (k) {
-      var kkv = KIND[k], cid = KINDCOVER[k], cov = cid && MAP[cid] && realPic(MAP[cid]) ? MAP[cid].thumb : '';
-      if (!cov) {
+      /* 封面款必须真属于这个品类：品类被重新归位后（例如 05-018-16 已改成浴霸），旧封面要作废 */
+      var kkv = KIND[k], cid = KINDCOVER[k],
+          cp = cid ? MAP[cid] : null,
+          cov = cp && realPic(cp) && cp.kind === k ? cp.thumb : '';
+      if (!cov && !KINDNOPIC[k]) {
         for (var i = 0; i < kkv.prods.length; i++) {
           if (kkv.prods[i].price != null && realPic(kkv.prods[i])) { cov = kkv.prods[i].thumb; break; }
         }
       }
-      kkv.cover = cov || firstPic(kkv.prods);
+      kkv.cover = KINDNOPIC[k] ? '' : (cov || firstPic(kkv.prods));
     });
     /* 大类合成一份「全部商品」清单，供大类页的「看全部」用 */
     BIGLIST.forEach(function (bg) {
@@ -381,9 +386,13 @@
         (D.kinds || []).length + ' 个小类</span></div>';
       html += '<div class="biggrid">';
       BIGLIST.forEach(function (b) {
-        var cover = (KIND[b.kinds[0].name] || {}).cover || '';
+        /* 封面：先找这个大类下一个有实拍的小类；全都没有（比如智能门锁）就画文字块，不留白 */
+        var cover = '';
+        for (var ci = 0; ci < b.kinds.length && !cover; ci++) cover = (KIND[b.kinds[ci].name] || {}).cover || '';
+        var ph = esc(b.name.replace(/·.*$/, '').slice(0, 4));
         html += '<a class="bigcard" href="#/category/' + encodeURIComponent(b.name) + '">' +
-          (cover ? '<img loading="lazy" src="' + th(cover) + '" alt="' + esc(b.name) + '">' : '<i></i>') +
+          (cover ? '<img loading="lazy" src="' + th(cover) + '" alt="' + esc(b.name) + '">'
+                 : '<i class="ph" aria-hidden="true">' + ph + '</i>') +
           '<div><b>' + esc(b.name) + '</b><span>' + fmt(b.count) + ' 款 · ' + b.kinds.length + ' 个小类</span></div></a>';
       });
       html += '</div>';
