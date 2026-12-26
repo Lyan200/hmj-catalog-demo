@@ -208,7 +208,7 @@
     if (io) { io.disconnect(); io = null; }
     if (window.HMJRoom) HMJRoom.dispose();
     if (window._sheet) closeSheet();
-    CURPLAN = '';
+    CURPLAN = ''; GEN.plan = ''; GEN.room = '';
     window.scrollTo(0, 0);
     setTab('');
     document.body.classList.toggle('ondetail', seg[0] === 'p');
@@ -227,7 +227,10 @@
     if (seg[0] === 'search') return viewSearch(decodeURIComponent((seg.slice(1).join('/') || '')));
     if (seg[0] === 'album') return seg.length > 2 ? viewAlbum(decodeURIComponent(seg[1]), parseInt(seg[2], 10)) : viewAlbumIndex();
     if (seg[0] === 'fav') return viewFav();
-    if (seg[0] === 'effect') return seg[1] ? viewPlan(decodeURIComponent(seg[1])) : viewEffect();
+    if (seg[0] === 'effect') {
+      if (seg[2] === '3d') return viewGen(decodeURIComponent(seg[1] || ''), decodeURIComponent(seg[3] || ''));
+      return seg[1] ? viewPlan(decodeURIComponent(seg[1])) : viewEffect();
+    }
     if (seg[0] === 'cart') return viewCart();
     location.hash = '#/home';
   }
@@ -413,7 +416,7 @@
     }
     if (window.HMJRoom) { go(); return; }
     var s = document.createElement('script');
-    s.src = 'js/room3d.js?v=4';
+    s.src = 'js/room3d.js?v=5';
     s.onload = go;
     s.onerror = function () {};
     document.head.appendChild(s);
@@ -762,6 +765,7 @@
   ];
   var PST = load('hmj_plan', {});   /* 各户型的配灯方案 */
   var CURPLAN = '';                 /* 当前户型 id */
+  var GEN = { plan: '', room: '' };  /* 当前 3D 生成页 */
 
   function planOf(id) { for (var i = 0; i < PLANS.length; i++) if (PLANS[i].id === id) return PLANS[i]; return null; }
   function roomOf(plan, rid) { for (var i = 0; i < plan.rooms.length; i++) if (plan.rooms[i].id === rid) return plan.rooms[i]; return null; }
@@ -910,6 +914,11 @@
       }).join('') + '</div></div>';
     html += '<div class="fpwrap">' + fpSVG(plan, { interactive: true }) +
       '<span class="fphint">' + (st.night ? '夜间光效示意 · 点任何一间挑灯' : '白天模式 · 点任何一间挑灯') + '</span></div>';
+    html += '<button class="genbtn' + (n ? ' on' : '') + '" data-act="gen3d">' +
+      '<i>◈</i><span><b>生成 3D 效果</b><em>' +
+      (n ? '把配好的 ' + n + ' 盏灯装进真实房间，选房间进去看开灯后的样子'
+         : '先配灯，再看每间屋子开灯后的样子') +
+      '</em></span><u>生成 ›</u></button>';
     html += '<div class="planlist">';
     plan.rooms.forEach(function (r) {
       var p = st.rooms[r.id] && MAP[st.rooms[r.id]];
@@ -928,6 +937,92 @@
       '<button class="btn main" data-act="plancart"' + (n ? '' : ' disabled') + '>加入询价车(' + n + ')</button>' +
       '</div></div>';
     app.innerHTML = html;
+    if (window._wantRoom) {
+      var wr = window._wantRoom; window._wantRoom = '';
+      openRoom(plan.id, wr);
+    }
+  }
+
+  /* ---------- 生成 3D 效果：把配好的灯装进真实的房间 ---------- */
+  function genPick(plan, rid) {
+    var st = planState(plan.id), r = rid ? roomOf(plan, rid) : null;
+    if (r) return r;
+    for (var i = 0; i < plan.rooms.length; i++) {
+      if (st.rooms[plan.rooms[i].id] && MAP[st.rooms[plan.rooms[i].id]]) return plan.rooms[i];
+    }
+    return plan.rooms[0];
+  }
+  function viewGen(planId, rid) {
+    var plan = planOf(planId);
+    if (!plan) { location.hash = '#/effect'; return; }
+    setTab('effect');
+    CURPLAN = plan.id;
+    var st = planState(plan.id);
+    var r = genPick(plan, rid);
+    GEN.plan = plan.id; GEN.room = r.id;
+    var p = st.rooms[r.id] && MAP[st.rooms[r.id]];
+    var idx = plan.rooms.indexOf(r);
+    var html = hd(plan.name + ' · 3D 效果', plan.rooms.length + ' 间', true);
+    html += '<div class="genchips">';
+    plan.rooms.forEach(function (rr) {
+      var has = !!(st.rooms[rr.id] && MAP[st.rooms[rr.id]]);
+      html += '<button class="gchip' + (rr.id === r.id ? ' on' : '') + (has ? ' has' : '') +
+        '" data-act="genroom" data-room="' + rr.id + '"><i>' + (has ? '✓' : '·') + '</i>' + esc(rr.name) + '</button>';
+    });
+    html += '</div>';
+    html += '<div class="gwrap" id="gwrap" data-on="1" data-t="' + (st.temp || 0) + '">' +
+      '<div class="r3d' + (p ? '' : ' bare') + '" id="gen3d">' +
+      '<span class="ghint">按住拖动换视角</span>' +
+      '<span class="gtag">' + esc(r.name) + ' · ' + r.area + '㎡' + (p ? '' : ' · 空房') + '</span>' +
+      '<button class="garrow l" data-act="genprev"' + (idx > 0 ? '' : ' disabled') + ' aria-label="上一间">‹</button>' +
+      '<button class="garrow r" data-act="gennext"' + (idx < plan.rooms.length - 1 ? '' : ' disabled') + ' aria-label="下一间">›</button>' +
+      '</div>';
+    if (p) {
+      html += '<div class="gctl"><button class="gsw on" data-act="genlight" aria-label="开关">关灯</button>' +
+        '<div class="seg3 gseg">' + ['暖光', '中性', '白光'].map(function (t, i) {
+          return '<button class="' + ((st.temp || 0) === i ? 'on' : '') + '" data-act="gentemp" data-v="' + i + '">' + t + '</button>';
+        }).join('') + '</div></div>';
+      html += '<div class="gfoot"><img src="' + th(p.thumb) + '" alt="">' +
+        '<div><b>' + esc(p.name) + '</b><span>' + esc(r.name) + ' · ' + priceTxt(p) + '</span></div>' +
+        '<a href="#/effect/' + plan.id + '">改配 ›</a></div>';
+    } else {
+      html += '<div class="gnone"><b>这间还没配灯</b><span>先给它选一盏，再回来看开灯后的样子。</span>' +
+        '<button class="btn main" data-act="genpickthis">去配这间</button></div>';
+    }
+    html += '<div class="gtip">房间按房型生成三维示意：尺寸、地面、陈设都按这间房的常见做法摆，光效以实物为准。' +
+      '按住画面拖动可以换角度。</div></div>';
+    app.innerHTML = html;
+    startGen3D(r, p, st);
+  }
+  function startGen3D(r, p, st) {
+    var host = document.getElementById('gen3d');
+    if (!host || !canWebGL()) return;
+    var opt = { room: r.t || 'living', on: true, t: st.temp || 0 };
+    if (p) {
+      opt.kind = p.kind || ''; opt.pos = scenePos(p.kind);
+      opt.strip = isSheet(p.kind); opt.img = th(p.img);
+    }
+    function go() {
+      if (!document.body.contains(host) || !window.HMJRoom) return;
+      host.classList.add('on');
+      window.HMJRoom.mount(host, opt).then(function (h) {
+        if (!h || !document.body.contains(host)) { if (h) h.dispose(); }
+      }).catch(function () { host.classList.remove('on'); });
+    }
+    if (window.HMJRoom) { go(); return; }
+    var s = document.createElement('script');
+    s.src = 'js/room3d.js?v=5';
+    s.onload = go;
+    s.onerror = function () { host.classList.remove('on'); };
+    document.head.appendChild(s);
+  }
+  function genStep(d) {
+    var plan = planOf(GEN.plan); if (!plan) return;
+    var i = -1;
+    for (var k = 0; k < plan.rooms.length; k++) if (plan.rooms[k].id === GEN.room) i = k;
+    var j = i + d;
+    if (j < 0 || j >= plan.rooms.length) return;
+    location.hash = '#/effect/' + plan.id + '/3d/' + plan.rooms[j].id;
   }
 
   /* 只重绘本页，不动滚动位置 */
@@ -1206,6 +1301,33 @@
     if (act === 'submit') { submitOrder(); return; }
     /* —— 效果 · 户型配灯 —— */
     if (act === 'planroom') { openRoom(CURPLAN, el.getAttribute('data-room')); return; }
+    if (act === 'gen3d') { if (CURPLAN) location.hash = '#/effect/' + CURPLAN + '/3d'; return; }
+    if (act === 'genroom') { if (GEN.plan) location.hash = '#/effect/' + GEN.plan + '/3d/' + el.getAttribute('data-room'); return; }
+    if (act === 'gennext') { genStep(1); return; }
+    if (act === 'genprev') { genStep(-1); return; }
+    if (act === 'genpickthis') {
+      if (GEN.plan) { window._wantRoom = GEN.room; location.hash = '#/effect/' + GEN.plan; }
+      return;
+    }
+    if (act === 'genlight') {
+      var gw = document.getElementById('gwrap'); if (!gw) return;
+      var gon = gw.getAttribute('data-on') !== '1';
+      gw.setAttribute('data-on', gon ? '1' : '0');
+      el.classList.toggle('on', gon);
+      el.textContent = gon ? '关灯' : '开灯';
+      if (window.HMJRoom) HMJRoom.setState(gon, parseInt(gw.getAttribute('data-t'), 10) || 0);
+      return;
+    }
+    if (act === 'gentemp') {
+      var gw2 = document.getElementById('gwrap'); if (!gw2) return;
+      var gt = parseInt(el.getAttribute('data-v'), 10) || 0;
+      gw2.setAttribute('data-t', gt); gw2.setAttribute('data-on', '1');
+      document.querySelectorAll('.gseg [data-act="gentemp"]').forEach(function (b) { b.classList.toggle('on', b === el); });
+      var gsw = gw2.querySelector('.gsw'); if (gsw) { gsw.classList.add('on'); gsw.textContent = '关灯'; }
+      planState(GEN.plan).temp = gt; savePlan();
+      if (window.HMJRoom) HMJRoom.setState(true, gt);
+      return;
+    }
     if (act === 'sheetclose') { closeSheet(); return; }
     if (act === 'plankind') { if (window._sheet) { window._sheet.kind = el.getAttribute('data-v'); paintSheet(); } return; }
     if (act === 'apply') {

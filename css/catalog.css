@@ -404,3 +404,62 @@ button.kchip{font:inherit;border:1px solid #dfe6ef}
   .plancard .mini{flex:0 0 112px;width:112px}
   .seg2 button,.seg3 button{padding:0 8px;font-size:11.5px}
 }
+
+/* ===== 生成 3D 效果 ===== */
+.genbtn{display:flex;align-items:center;gap:11px;width:100%;margin-top:10px;padding:12px 14px;border:0;border-radius:16px;
+  background:linear-gradient(135deg,#1f3a5f,#2f5f8f);color:#fff;text-align:left;font:inherit;cursor:pointer;
+  box-shadow:0 4px 14px rgba(31,58,95,.22)}
+.genbtn>i{flex:0 0 34px;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.16);
+  display:flex;align-items:center;justify-content:center;font-style:normal;font-size:16px;color:#ffd9a8}
+.genbtn>span{flex:1;min-width:0}
+.genbtn b{display:block;font-size:14.5px}
+.genbtn em{display:block;font-style:normal;font-size:11.5px;color:#c9dcf0;margin-top:2px;line-height:1.45}
+.genbtn>u{flex:0 0 auto;text-decoration:none;font-size:12.5px;font-weight:600;color:#ffd9a8}
+.genbtn:not(.on){background:#eef3f9;color:#1f3a5f;box-shadow:0 1px 4px rgba(20,40,80,.07)}
+.genbtn:not(.on)>i{background:#dce7f3;color:#2f5f8f}
+.genbtn:not(.on) em{color:#6f8199}
+.genbtn:not(.on)>u{color:#2f5f8f}
+
+.genchips{display:flex;gap:6px;overflow-x:auto;padding:0 2px 10px;-webkit-overflow-scrolling:touch}
+.gchip{flex:0 0 auto;height:36px;padding:0 12px;border:1px solid #e2e8f0;background:#fff;border-radius:18px;
+  font-size:12.5px;color:#4a5b6e;cursor:pointer;display:inline-flex;align-items:center;gap:5px;font-family:inherit}
+.gchip i{font-style:normal;font-size:10.5px;color:#b3bfcc}
+.gchip.has i{color:#2e8a52}
+.gchip.on{background:#1f3a5f;border-color:#1f3a5f;color:#fff}
+.gchip.on i{color:#9fe0b8}
+.gchip.on:not(.has) i{color:#8ea3bb}
+
+.gwrap{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 2px 10px rgba(20,40,80,.1)}
+.r3d{position:relative;width:100%;aspect-ratio:10/9;background:#0d0a07;overflow:hidden}
+.r3d canvas{display:block;filter:saturate(1.16) contrast(1.05)}
+.ghint{position:absolute;left:10px;bottom:9px;z-index:3;font-size:10.5px;color:rgba(255,255,255,.75);
+  background:rgba(12,18,26,.44);border-radius:20px;padding:3px 9px;pointer-events:none}
+.gtag{position:absolute;left:10px;top:10px;z-index:3;font-size:11.5px;color:#fff;background:rgba(12,18,26,.52);
+  border-radius:20px;padding:4px 10px;pointer-events:none}
+.garrow{position:absolute;top:50%;transform:translateY(-50%);z-index:4;width:34px;height:34px;border:0;border-radius:50%;
+  background:rgba(255,255,255,.84);color:#1f3a5f;font-size:19px;line-height:1;cursor:pointer;padding:0 0 2px;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.garrow.l{left:8px}
+.garrow.r{right:8px}
+.garrow[disabled]{opacity:.26}
+.gctl{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:10px 10px 0}
+.gsw{height:38px;padding:0 16px;border:0;border-radius:11px;background:#eef3f9;color:#5b6b82;font-size:13px;
+  font-weight:600;cursor:pointer;font-family:inherit}
+.gsw.on{background:#1f3a5f;color:#fff}
+.gseg{box-shadow:none;background:#f4f7fa}
+.gfoot{display:flex;align-items:center;gap:10px;padding:10px}
+.gfoot img{width:46px;height:46px;border-radius:10px;object-fit:contain;background:#f4f6f9;flex:0 0 46px}
+.gfoot>div{flex:1;min-width:0}
+.gfoot b{display:block;font-size:13px;color:#1d2733;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gfoot span{display:block;font-size:11.5px;color:#7b8798;margin-top:2px}
+.gfoot a{flex:0 0 auto;font-size:12.5px;color:#2f5f8f;font-weight:600;text-decoration:none}
+.gnone{padding:12px;display:flex;flex-direction:column;gap:6px}
+.gnone b{font-size:14px}
+.gnone span{font-size:12px;color:#7b8798}
+.gnone .btn{height:42px;font-size:13.5px;margin-top:2px}
+.gtip{font-size:11.5px;color:#93a0af;line-height:1.6;margin:10px 2px 4px}
+@media (max-width:374px){
+  .gchip{font-size:11.5px;height:34px;padding:0 10px}
+  .genbtn b{font-size:13.5px}
+  .genbtn em{font-size:11px}
+}

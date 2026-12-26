@@ -47,10 +47,10 @@
     var c = document.createElement('canvas'); c.width = 128; c.height = 256;
     var g = c.getContext('2d');
     var gr = g.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0.00, '#e1dbd0');
-    gr.addColorStop(0.16, '#e5dfd5');
-    gr.addColorStop(0.55, '#e8e3d9');
-    gr.addColorStop(1.00, '#dcd6ca');
+    gr.addColorStop(0.00, '#cfc7ba');
+    gr.addColorStop(0.16, '#d6cec1');
+    gr.addColorStop(0.55, '#dcd4c7');
+    gr.addColorStop(1.00, '#c8c0b2');
     g.fillStyle = gr; g.fillRect(0, 0, 128, 256);
     g.globalAlpha = 0.05;
     for (var q = 0; q < 900; q++) {
@@ -92,6 +92,39 @@
     var tex = new T.CanvasTexture(c);
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
     tex.repeat.set(1.0, 1.5);
+    tex.anisotropy = 8;
+    if ('sRGBEncoding' in T) tex.encoding = T.sRGBEncoding;
+    return tex;
+  }
+
+  /* 瓷砖/石材地面：砖缝一定要有，没有缝的浅色地面看起来是「塑料板」 */
+  function tileTexture(T, mode) {
+    var c = document.createElement('canvas'); c.width = c.height = 512;
+    var g = c.getContext('2d');
+    var n = mode === 'stone' ? 2 : 6, cell = 512 / n;
+    g.fillStyle = '#6f7275'; g.fillRect(0, 0, 512, 512);
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+      var t = Math.random();
+      var base = mode === 'stone'
+        ? [146 + t * 24, 143 + t * 24, 136 + t * 22]
+        : [163 + t * 26, 166 + t * 26, 168 + t * 26];
+      g.fillStyle = 'rgb(' + (base[0] | 0) + ',' + (base[1] | 0) + ',' + (base[2] | 0) + ')';
+      g.fillRect(x * cell + 1.6, y * cell + 1.6, cell - 3.2, cell - 3.2);
+      g.globalAlpha = 0.1;
+      for (var k = 0; k < 10; k++) {
+        g.fillStyle = Math.random() > 0.5 ? '#ffffff' : '#5d6165';
+        g.fillRect(x * cell + Math.random() * cell, y * cell + Math.random() * cell, 2.4, 2.4);
+      }
+      g.globalAlpha = 1;
+    }
+    g.strokeStyle = 'rgba(62,64,66,.5)'; g.lineWidth = 3;
+    for (var i = 0; i <= n; i++) {
+      g.beginPath(); g.moveTo(i * cell, 0); g.lineTo(i * cell, 512); g.stroke();
+      g.beginPath(); g.moveTo(0, i * cell); g.lineTo(512, i * cell); g.stroke();
+    }
+    var tex = new T.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = T.RepeatWrapping;
+    tex.repeat.set(1.3, 1.3);
     tex.anisotropy = 8;
     if ('sRGBEncoding' in T) tex.encoding = T.sRGBEncoding;
     return tex;
@@ -198,13 +231,27 @@
       if (_cur) { try { _cur.dispose(); } catch (e) {} _cur = null; }
 
       var host = el;
-      var W = 3.6, H = 2.65, D = 3.3, W2 = W / 2, D2 = D / 2;
+      /* 房型：尺寸、地面、墙面按房间种类走。同一盏灯装进客厅、卧室、卫生间，
+         看到的是「这间屋子里」的真实亮度，而不是同一个白盒子。 */
+      var RD = {
+        living:  { w: 4.20, h: 2.78, d: 3.70, fl: 'wood' },
+        dining:  { w: 3.60, h: 2.72, d: 3.20, fl: 'wood' },
+        bedroom: { w: 3.70, h: 2.70, d: 3.40, fl: 'wood' },
+        study:   { w: 3.30, h: 2.70, d: 3.00, fl: 'wood' },
+        kitchen: { w: 3.00, h: 2.48, d: 2.70, fl: 'tile' },
+        bath:    { w: 2.45, h: 2.38, d: 2.30, fl: 'tile', tw: 1 },
+        balcony: { w: 3.50, h: 2.55, d: 1.95, fl: 'tile', bright: 1 },
+        hall:    { w: 2.70, h: 2.60, d: 3.10, fl: 'stone' },
+        def:     { w: 3.60, h: 2.65, d: 3.30, fl: 'wood' }
+      };
+      var RT = (opt.room && RD[opt.room]) || RD.def;
+      var W = RT.w, H = RT.h, D = RT.d, W2 = W / 2, D2 = D / 2;
 
       var renderer = new T.WebGLRenderer({ antialias: true, alpha: false });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(host.clientWidth || 360, host.clientHeight || 270, false);
       if ('outputEncoding' in renderer) renderer.outputEncoding = T.sRGBEncoding;
-      if ('toneMapping' in renderer) { renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; }
+      if ('toneMapping' in renderer) { renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.88; }
       /* 窗光是唯一有方向的硬光，让它投软阴影：灯体、踢脚线、窗框在地面和墙上的
          那几道影子，比任何贴图都更像一张照片。 */
       /* 实时阴影：部分移动端 GPU/软件渲染器上深度贴图会整屏变黑，
@@ -218,7 +265,7 @@
       var grain = document.createElement('div');
       grain.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:2;' +
         'background-image:radial-gradient(ellipse at 48% 44%,rgba(0,0,0,0) 58%,rgba(18,12,6,.13) 100%),' +
-        'url("data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3"/><feColorMatrix type="saturate" values="0"/></filter><rect width="120" height="120" filter="url(%23n)" opacity="0.16"/></svg>') + '");' +
+        'url("data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3"/><feColorMatrix type="saturate" values="0"/></filter><rect width="120" height="120" filter="url(%23n)" opacity="0.075"/></svg>') + '");' +
         'background-size:cover,120px 120px;mix-blend-mode:normal;opacity:.85';
       host.appendChild(grain);
 
@@ -227,18 +274,31 @@
       scene.environment = envTexture(T, renderer);
 
       /* 50mm 左右的视角。70° 会把人眼熟悉的内景拉成鱼眼盒子，一眼假 */
-      var cam = new T.PerspectiveCamera(55, 1, 0.05, 40);
+      /* 小房间（卫生间、阳台、过道）必须退得更远、镜头更广，否则只能拍到一面空墙 */
+      var cam = new T.PerspectiveCamera(D < 2.7 ? 64 : 55, 1, 0.05, 40);
       cam.rotation.order = 'YXZ';
-      cam.position.set(0.95, 1.42, 1.48);
-      var yaw = 0.30, pitch = 0.075;
+      /* 相机退到前墙外面：前墙是单面材质，从外面看不见，等于把房间剖开看 */
+      cam.position.set(W * 0.14, Math.min(1.34, H * 0.48), D2 + (D < 2.7 ? 1.10 : D * 0.20));
+      var yaw = D < 2.7 ? 0.13 : 0.24, pitch = 0.028;
       function look() { cam.rotation.y = yaw; cam.rotation.x = pitch; }
       look();
 
       /* 房间 */
       var noise = noiseTexture(T);
-      var floorMat = new T.MeshStandardMaterial({ map: woodTexture(T), roughness: 0.55, metalness: 0, envMapIntensity: 0.30 });
-      var wallMat = new T.MeshStandardMaterial({ map: wallTexture(T), color: 0xffffff, roughness: 0.92, metalness: 0, bumpMap: noise, bumpScale: 0.008, envMapIntensity: 0.26 });
-      var ceilMat = new T.MeshStandardMaterial({ color: 0xe7e2d8, roughness: 0.95, metalness: 0, bumpMap: noise, bumpScale: 0.006, envMapIntensity: 0.22 });
+      var flTex = RT.fl === 'wood' ? woodTexture(T) : tileTexture(T, RT.fl === 'stone' ? 'stone' : 'tile');
+      if (RT.fl === 'tile') flTex.repeat.set(1.7, 1.7);
+      var floorMat = new T.MeshStandardMaterial({ map: flTex, roughness: RT.fl === 'wood' ? 0.55 : 0.34, metalness: 0,
+        envMapIntensity: RT.fl === 'wood' ? 0.30 : 0.40 });
+      var wallMat;
+      if (RT.tw) {
+        var wt = tileTexture(T, 'tile'); wt.repeat.set(2.2, 2.2);
+        wallMat = new T.MeshStandardMaterial({ map: wt, color: 0xffffff, roughness: 0.36, metalness: 0,
+          bumpMap: noise, bumpScale: 0.004, envMapIntensity: 0.34 });
+      } else {
+        wallMat = new T.MeshStandardMaterial({ map: wallTexture(T), color: 0xffffff, roughness: 0.92, metalness: 0,
+          bumpMap: noise, bumpScale: 0.008, envMapIntensity: 0.26 });
+      }
+      var ceilMat = new T.MeshStandardMaterial({ color: 0xd6d0c4, roughness: 0.95, metalness: 0, bumpMap: noise, bumpScale: 0.006, envMapIntensity: 0.22 });
 
       var floor = new T.Mesh(new T.PlaneGeometry(W, D), floorMat);
       floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
@@ -293,7 +353,13 @@
       baseboard(D, W2 - 0.012, 0, Math.PI / 2);
 
       /* 窗 */
-      var winW = 1.52, winH = 1.30, winY = 1.72, winZ = -0.55;
+      var WIN = {
+        living: [1.70, 1.34, 1.72], dining: [1.30, 1.26, 1.70], bedroom: [1.40, 1.26, 1.68],
+        study: [1.20, 1.18, 1.70], kitchen: [1.05, 0.95, 1.66], bath: [0.78, 0.56, 1.76],
+        balcony: [1.70, 1.62, 1.50], hall: [0.66, 0.52, 1.74]
+      };
+      var wv = WIN[opt.room] || [1.52, 1.30, 1.72];
+      var winW = Math.min(wv[0], D * 0.70), winH = wv[1], winY = wv[2], winZ = -D * 0.17;
       var sky = new T.Mesh(new T.PlaneGeometry(winW, winH), new T.MeshBasicMaterial({ map: duskTexture(T) }));
       sky.rotation.y = Math.PI / 2;
       sky.position.set(-W2 + 0.02, winY, winZ);
@@ -316,6 +382,193 @@
       sill.receiveShadow = true; sill.castShadow = true; scene.add(sill);
       /* 窗光外溢：贴着窗的一层亮雾，让窗「发光」而不是像一块板 */
 
+
+
+      /* ---------- 家具：让每间房一眼认得出是什么房间 ---------- */
+      var F = {
+        wood:  new T.MeshStandardMaterial({ color: 0x7a5b3e, roughness: 0.66, metalness: 0.03, envMapIntensity: 0.4 }),
+        lwood: new T.MeshStandardMaterial({ color: 0x9c7a52, roughness: 0.7, metalness: 0.03, envMapIntensity: 0.4 }),
+        white: new T.MeshStandardMaterial({ color: 0xe6e2da, roughness: 0.5, metalness: 0.04, envMapIntensity: 0.35 }),
+        cream: new T.MeshStandardMaterial({ color: 0xdcd1bf, roughness: 0.92, metalness: 0, envMapIntensity: 0.3 }),
+        fab:   new T.MeshStandardMaterial({ color: 0x5e6877, roughness: 0.96, metalness: 0, envMapIntensity: 0.3 }),
+        fab2:  new T.MeshStandardMaterial({ color: 0x7d7365, roughness: 0.96, metalness: 0, envMapIntensity: 0.3 }),
+        fabL:  new T.MeshStandardMaterial({ color: 0x7c8798, roughness: 0.96, metalness: 0, envMapIntensity: 0.3 }),
+        dark:  new T.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.42, metalness: 0.5, envMapIntensity: 0.5 }),
+        green: new T.MeshStandardMaterial({ color: 0x35583b, roughness: 0.88, metalness: 0, envMapIntensity: 0.3 }),
+        pot:   new T.MeshStandardMaterial({ color: 0x5f544a, roughness: 0.85, metalness: 0, envMapIntensity: 0.3 }),
+        glass: new T.MeshStandardMaterial({ color: 0xbcd2d8, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.22, envMapIntensity: 0.9 }),
+        mirror: new T.MeshStandardMaterial({ color: 0xcbd6da, roughness: 0.05, metalness: 0.9, envMapIntensity: 1.2 })
+      };
+      function bx(w, h, d, x, y, z, mat, ry) {
+        var m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
+        m.position.set(x, y, z); if (ry) m.rotation.y = ry;
+        m.castShadow = true; m.receiveShadow = true; scene.add(m); return m;
+      }
+      function cy(rt, rb, h, x, y, z, mat, seg) {
+        var m = new T.Mesh(new T.CylinderGeometry(rt, rb, h, seg || 18), mat);
+        m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; scene.add(m); return m;
+      }
+      function plant(x, z, sc) {
+        sc = sc || 1;
+        cy(0.16 * sc, 0.12 * sc, 0.26 * sc, x, 0.13 * sc, z, F.pot, 16);
+        var f = new T.Mesh(new T.SphereGeometry(0.3 * sc, 12, 9), F.green);
+        f.position.set(x, 0.52 * sc, z); f.scale.y = 1.3; scene.add(f);
+        var f2 = new T.Mesh(new T.SphereGeometry(0.2 * sc, 10, 8), F.green);
+        f2.position.set(x + 0.15 * sc, 0.42 * sc, z + 0.09 * sc); scene.add(f2);
+      }
+      /* 家具脚下的接触阴影：没有这一圈，家具都像贴在平面上的贴纸 */
+      var shCv = document.createElement('canvas'); shCv.width = shCv.height = 128;
+      var shG = shCv.getContext('2d');
+      var shGr = shG.createRadialGradient(64, 64, 0, 64, 64, 64);
+      shGr.addColorStop(0, 'rgba(0,0,0,.46)');
+      shGr.addColorStop(0.5, 'rgba(0,0,0,.2)');
+      shGr.addColorStop(1, 'rgba(0,0,0,0)');
+      shG.fillStyle = shGr; shG.fillRect(0, 0, 128, 128);
+      var shTex = new T.CanvasTexture(shCv);
+      function shadow(w, d, x, z, op) {
+        var m = new T.Mesh(new T.PlaneGeometry(w, d),
+          new T.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, opacity: op || 0.9 }));
+        m.rotation.x = -Math.PI / 2; m.position.set(x, 0.009, z); scene.add(m);
+      }
+      function rug(w, d, x, z) {
+        var m = new T.Mesh(new T.PlaneGeometry(w, d), F.fab2);
+        m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z);
+        m.receiveShadow = true; scene.add(m);
+      }
+      function chair(x, z, ry) {
+        var g = new T.Group();
+        var s1 = new T.Mesh(new T.BoxGeometry(0.44, 0.06, 0.42), F.fab2); s1.position.y = 0.44; g.add(s1);
+        var b1 = new T.Mesh(new T.BoxGeometry(0.44, 0.46, 0.06), F.fab2); b1.position.set(0, 0.67, -0.19); g.add(b1);
+        [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]].forEach(function (p) {
+          var l1 = new T.Mesh(new T.BoxGeometry(0.045, 0.43, 0.045), F.wood);
+          l1.position.set(p[0], 0.215, p[1]); g.add(l1);
+        });
+        g.position.set(x, 0, z); g.rotation.y = ry || 0;
+        g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        scene.add(g);
+      }
+
+      var RY = opt.room || '';
+      if (RY === 'living') {
+        rug(2.6, 1.9, -0.15, 0.55);
+        /* 沙发靠后墙正对镜头，茶几在中间，电视上右墙 */
+        bx(2.05, 0.30, 0.92, -0.15, 0.30, -D2 + 0.62, F.fab);
+        bx(2.05, 0.62, 0.20, -0.15, 0.55, -D2 + 0.16, F.fab);
+        bx(0.20, 0.20, 0.92, -1.24, 0.47, -D2 + 0.62, F.fab);
+        bx(0.20, 0.20, 0.92, 0.94, 0.47, -D2 + 0.62, F.fab);
+        bx(0.46, 0.16, 0.44, -0.62, 0.53, -D2 + 0.66, F.fabL);
+        bx(0.46, 0.16, 0.44, 0.22, 0.53, -D2 + 0.66, F.fabL);
+        bx(1.05, 0.06, 0.60, -0.15, 0.38, 0.10, F.lwood);
+        bx(0.88, 0.04, 0.46, -0.15, 0.17, 0.10, F.lwood);
+        cy(0.03, 0.03, 0.20, -0.58, 0.28, -0.16, F.dark, 10);
+        cy(0.03, 0.03, 0.20, 0.28, 0.28, -0.16, F.dark, 10);
+        cy(0.03, 0.03, 0.20, -0.58, 0.28, 0.36, F.dark, 10);
+        cy(0.03, 0.03, 0.20, 0.28, 0.28, 0.36, F.dark, 10);
+        /* 电视柜 + 电视（右墙） */
+        bx(0.36, 0.38, 1.90, W2 - 0.22, 0.28, -0.30, F.lwood);
+        bx(0.05, 0.72, 1.22, W2 - 0.05, 1.14, -0.30, F.dark);
+        plant(-W2 + 0.40, -D2 + 0.42, 1.0);
+        shadow(2.6, 1.35, -0.15, -D2 + 0.62, 0.95);
+        shadow(1.35, 0.85, -0.15, 0.10, 0.8);
+        shadow(0.75, 2.2, W2 - 0.22, -0.30, 0.7);
+      } else if (RY === 'bedroom') {
+        bx(1.72, 0.95, 0.10, -0.10, 0.48, -D2 + 0.06, F.lwood);
+        bx(1.72, 0.34, 2.00, -0.10, 0.30, -D2 + 1.06, F.white);
+        bx(1.74, 0.14, 1.42, -0.10, 0.54, -D2 + 1.34, F.cream);
+        bx(0.62, 0.14, 0.34, -0.50, 0.56, -D2 + 0.30, F.white);
+        bx(0.62, 0.14, 0.34, 0.30, 0.56, -D2 + 0.30, F.white);
+        bx(0.46, 0.44, 0.42, -1.30, 0.22, -D2 + 0.28, F.wood);
+        bx(0.46, 0.44, 0.42, 1.06, 0.22, -D2 + 0.28, F.wood);
+        bx(0.58, 2.05, 1.30, W2 - 0.30, 1.03, 0.55, F.lwood);
+        bx(0.02, 2.00, 0.014, W2 - 0.605, 1.03, 0.55, F.wood);
+        rug(1.5, 1.1, -0.55, 0.62);
+        shadow(2.1, 2.4, -0.10, -D2 + 1.06, 0.95);
+        shadow(0.62, 0.62, -1.30, -D2 + 0.28, 0.6);
+        shadow(0.62, 0.62, 1.06, -D2 + 0.28, 0.6);
+        shadow(0.85, 1.55, W2 - 0.30, 0.55, 0.7);
+      } else if (RY === 'dining') {
+        bx(1.35, 0.06, 0.92, 0, 0.74, -0.72, F.lwood);
+        [[-0.55, -1.10], [0.55, -1.10], [-0.55, -0.34], [0.55, -0.34]].forEach(function (p) {
+          bx(0.07, 0.72, 0.07, p[0], 0.36, p[1], F.wood);
+        });
+        chair(-1.02, -0.72, -Math.PI / 2);
+        chair(1.02, -0.72, Math.PI / 2);
+        chair(0, -1.36, Math.PI);
+        chair(0, -0.08, 0);
+        bx(Math.min(1.5, W - 1.1), 0.82, 0.36, -W2 + 0.60, 0.41, -D2 + 0.22, F.lwood);
+        plant(W2 - 0.36, -D2 + 0.44, 0.95);
+        shadow(1.8, 1.5, 0, -0.72, 0.95);
+        shadow(0.55, 0.55, -1.02, -0.72, 0.5);
+        shadow(0.55, 0.55, 1.02, -0.72, 0.5);
+        shadow(0.55, 0.55, 0, -1.36, 0.5);
+        shadow(0.55, 0.55, 0, -0.08, 0.5);
+      } else if (RY === 'kitchen') {
+        var cw = Math.max(1.4, W - 1.45);
+        bx(cw, 0.84, 0.60, -W2 + cw / 2 + 0.12, 0.42, -D2 + 0.31, F.white);
+        bx(cw + 0.06, 0.05, 0.64, -W2 + cw / 2 + 0.12, 0.865, -D2 + 0.31, F.dark);
+        bx(cw, 0.70, 0.34, -W2 + cw / 2 + 0.12, 1.86, -D2 + 0.18, F.white);
+        bx(0.42, 0.03, 0.34, -W2 + cw * 0.6, 0.90, -D2 + 0.30, F.dark);
+        cy(0.02, 0.02, 0.26, -W2 + cw * 0.6, 1.00, -D2 + 0.16, F.dark, 10);
+        bx(0.62, 1.78, 0.66, W2 - 0.38, 0.89, 0.30, F.white);
+        bx(0.02, 1.70, 0.02, W2 - 0.06, 0.95, 0.62, F.dark);
+        cy(0.05, 0.05, 0.02, W2 - 0.38, 1.20, 0.30, F.dark, 12);
+        shadow(cw + 0.5, 1.0, -W2 + cw / 2 + 0.12, -D2 + 0.31, 0.6);
+        shadow(0.85, 0.9, W2 - 0.38, 0.30, 0.6);
+      } else if (RY === 'bath') {
+        bx(0.92, 0.80, 0.48, -0.42, 0.40, -D2 + 0.24, F.lwood);
+        bx(0.95, 0.10, 0.50, -0.42, 0.85, -D2 + 0.24, F.white);
+        cy(0.17, 0.14, 0.10, -0.42, 0.92, -D2 + 0.24, F.white, 24);
+        bx(0.78, 0.66, 0.03, -0.42, 1.52, -D2 + 0.035, F.mirror);
+        bx(0.38, 0.40, 0.52, W2 - 0.36, 0.20, -D2 + 0.55, F.white);
+        bx(0.38, 0.34, 0.18, W2 - 0.36, 0.55, -D2 + 0.36, F.white);
+        bx(0.02, 2.00, 0.92, -W2 + 0.95, 1.00, 0.85, F.glass);
+        cy(0.012, 0.012, 0.30, -W2 + 0.26, 2.14, 0.52, F.dark, 8);
+        bx(0.20, 0.02, 0.20, -W2 + 0.36, 2.26, 0.52, F.dark);
+        bx(0.70, 0.02, 0.30, -0.42, 1.30, -D2 + 0.18, F.dark);
+        shadow(1.2, 0.8, -0.42, -D2 + 0.24, 0.6);
+        shadow(0.6, 0.75, W2 - 0.36, -D2 + 0.55, 0.55);
+      } else if (RY === 'balcony') {
+        bx(0.62, 0.86, 0.60, -W2 + 0.42, 0.43, -D2 + 0.34, F.white);
+        var drum = new T.Mesh(new T.CircleGeometry(0.19, 26), F.dark);
+        drum.position.set(-W2 + 0.42, 0.50, -D2 + 0.645); scene.add(drum);
+        plant(W2 - 0.45, -D2 + 0.40, 1.15);
+        plant(0.40, D2 - 0.40, 0.85);
+        bx(0.40, 0.05, 0.40, 0.55, 0.42, -0.10, F.lwood);
+        bx(0.04, 0.42, 0.04, 0.55, 0.21, -0.26, F.dark);
+        bx(0.40, 0.44, 0.04, 0.55, 0.66, -0.28, F.lwood);
+        var bar = cy(0.012, 0.012, Math.min(1.5, W - 0.9), 0, 1.86, -0.10, F.dark, 8);
+        bar.rotation.z = Math.PI / 2;
+        bx(0.42, 0.28, 0.02, -0.55, 1.55, -0.10, F.cream);
+        shadow(1.0, 1.0, -W2 + 0.42, -D2 + 0.50, 0.7);
+        shadow(0.6, 0.6, 0.55, -0.10, 0.5);
+      } else if (RY === 'hall') {
+        bx(1.04, 1.02, 0.36, -0.38, 0.51, -D2 + 0.20, F.lwood);
+        bx(0.70, 1.16, 0.04, 0.62, 1.50, -D2 + 0.035, F.mirror);
+        bx(0.34, 0.09, 0.90, W2 - 0.32, 0.44, 0.55, F.wood);
+        bx(0.30, 0.42, 0.06, W2 - 0.32, 0.21, 0.16, F.dark);
+        bx(0.30, 0.42, 0.06, W2 - 0.32, 0.21, 0.94, F.dark);
+        rug(0.90, 1.7, -0.10, 0.60);
+        plant(W2 - 0.32, D2 - 0.42, 0.8);
+        shadow(1.5, 1.0, -0.38, -D2 + 0.40, 0.7);
+        shadow(0.55, 1.15, W2 - 0.32, 0.55, 0.55);
+      } else if (RY === 'study') {
+        /* 书房 */
+        bx(1.35, 0.05, 0.66, -0.30, 0.74, -D2 + 0.44, F.lwood);
+        [[-0.90, -D2 + 0.20], [0.30, -D2 + 0.20], [-0.90, -D2 + 0.68], [0.30, -D2 + 0.68]].forEach(function (p) {
+          bx(0.05, 0.72, 0.05, p[0], 0.36, p[1], F.wood);
+        });
+        bx(0.30, 0.26, 0.02, -0.60, 0.98, -D2 + 0.20, F.dark);
+        bx(0.10, 0.02, 0.10, -0.60, 0.85, -D2 + 0.30, F.dark);
+        chair(-0.30, -D2 + 0.95, Math.PI);
+        bx(0.90, 1.95, 0.34, 0.95, 0.98, -D2 + 0.17, F.wood);
+        for (var si = 0; si < 4; si++) {
+          bx(0.86, 0.02, 0.30, 0.95, 0.30 + si * 0.44, -D2 + 0.18, F.lwood);
+        }
+        rug(1.3, 1.0, -0.45, 0.55);
+        plant(-W2 + 0.42, D2 - 0.42, 0.85);
+        shadow(1.7, 1.0, -0.30, -D2 + 0.44, 0.65);
+        shadow(1.1, 0.65, 0.95, -D2 + 0.17, 0.6);
+      }
 
       /* 灯光 */
       var amb = new T.AmbientLight(0xa9b8cf, 0.05); scene.add(amb);
@@ -356,7 +609,7 @@
       var washTex = radialTexture(T, false);
       var wallWash = new T.Mesh(new T.PlaneGeometry(1, 1),
         new T.MeshBasicMaterial({ map: washTex, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, color: TEMPS[1] }));
-      wallWash.position.set(0, 1.7, -D2 + 0.012); wallWash.scale.set(3.6, 2.4, 1); scene.add(wallWash);
+      wallWash.position.set(0, 1.7, -D2 + 0.012); wallWash.scale.set(Math.min(3.6, W), Math.min(2.4, H * 0.9), 1); scene.add(wallWash);
       var ceilWash = new T.Mesh(new T.PlaneGeometry(1, 1),
         new T.MeshBasicMaterial({ map: washTex, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, color: TEMPS[1] }));
       ceilWash.rotation.x = Math.PI / 2; ceilWash.position.set(0, H - 0.012, -0.5);
@@ -675,7 +928,7 @@
         lightPos.set(0, H - 0.32, -0.4);
         glow.position.set(0, H - 0.12, -D2 + 0.26); glow.scale.set(3.0, 0.6, 1);
         pool.position.set(0, 0.013, -0.4); pool.scale.set(1.6, 1.6, 1);
-      } else {
+      } else if (opt.kind) {
         /* 灯体一律用 3D 几何体（按品类建模 + 取商品图主色）。
            商品图是白底棚拍或带墙/窗帘的实景照，抠不干净的照片贴进房间比示意灯更假，
            所以这里不贴商品图，只用它定颜色。 */
@@ -700,6 +953,8 @@
       var on = !!opt.on, ti = opt.t | 0;
       if (ti < 0 || ti > 2) ti = 1;
       var curInt = 0, wantInt = 0, curPool = 0, wantPool = 0;
+      /* 同样 3.6 的强度，在 4.2 米的大客厅里会显得偏暗，按地面面积放大 */
+      var LSC = Math.max(0.9, Math.min(2.0, (W * D) / (3.6 * 3.3)));
 
       function syncLight() {
         lampLight.position.copy(lightPos);
@@ -729,8 +984,8 @@
         for (var i = 0; i < emissives.length; i++) emissives[i].color.setHex(c);
         amb.intensity = on ? 0.045 : 0.10;
         hemi.intensity = on ? 0.14 : 0.36;
-        winLight.intensity = on ? 0.26 : 0.62;
-        wantInt = on ? (INTS[pos] || 1.55) : 0;
+        winLight.intensity = on ? (RT.bright ? 0.34 : 0.26) : (RT.bright ? 0.86 : 0.62);
+        wantInt = on ? (INTS[pos] || 1.55) * LSC : 0;
         wantPool = on ? 0.30 : 0;
         if (instant) { curInt = wantInt; curPool = wantPool; }
       }
