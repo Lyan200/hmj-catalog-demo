@@ -466,7 +466,7 @@ button.kchip{font:inherit;border:1px solid #dfe6ef}
 .garrow.r{right:8px}
 .garrow[disabled]{opacity:.26}
 .gctl{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:10px 10px 0}
-.gsw{height:38px;padding:0 16px;border:0;border-radius:11px;background:#eef3f9;color:#5b6b82;font-size:13px;
+.gsw{height:44px;padding:0 16px;border:0;border-radius:11px;background:#eef3f9;color:#5b6b82;font-size:13px;
   font-weight:600;cursor:pointer;font-family:inherit}
 .gsw.on{background:#1f3a5f;color:#fff}
 .gseg{box-shadow:none;background:#f4f7fa}

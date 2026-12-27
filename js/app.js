@@ -660,7 +660,7 @@
     }
     if (window.HMJRoom) { go(); return; }
     var s = document.createElement('script');
-    s.src = 'js/room3d.js?v=11';
+    s.src = 'js/room3d.js?v=15';
     s.onload = go;
     s.onerror = function () { clearTimeout(to); sceneFail(sc, '3D 组件没加载下来，检查一下网络再点「再试一次」'); };
     document.head.appendChild(s);
@@ -1272,7 +1272,7 @@
       note3D(host, '这台设备／浏览器不支持 3D，先用平面示意看灯位；换台手机或电脑打开就是 3D', 'reg3d', r, p);
       return;
     }
-    var opt = { room: r.t || 'living', on: true, t: st.temp || 0 };
+    var opt = { room: r.t || 'living', rid: r.id || '', on: true, t: st.temp || 0 };
     if (p) {
       var sn = specNums(p);
       var o = threeDOpts(p, true, st.temp || 0, r.t);
@@ -1296,7 +1296,7 @@
     }
     if (window.HMJRoom) { go(); return; }
     var s = document.createElement('script');
-    s.src = 'js/room3d.js?v=11';
+    s.src = 'js/room3d.js?v=15';
     s.onload = go;
     s.onerror = function () { clearTimeout(to); note3D(host, '3D 组件没加载下来，检查一下网络再点「再试一次」', 'reg3d', r, p); };
     document.head.appendChild(s);
