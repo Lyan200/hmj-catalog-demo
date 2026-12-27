@@ -840,7 +840,9 @@
       shGr.addColorStop(1, 'rgba(0,0,0,0)');
       shG.fillStyle = shGr; shG.fillRect(0, 0, 128, 128);
       var shTex = new T.CanvasTexture(shCv);
+      var SHADOWS = [];
       function shadow(w, d, x, z, op) {
+        SHADOWS.push({ w: w, d: d, x: x + w * 0.045, z: z - d * 0.030 });
         var m = new T.Mesh(new T.PlaneGeometry(w, d),
           new T.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, opacity: op || 0.9 }));
         m.rotation.x = -Math.PI / 2;
@@ -1252,8 +1254,20 @@
         shadow(0.6, 0.75, W2 - 0.36, -D2 + 0.55, 0.55);
       } else if (RY === 'balcony') {
         bx(0.62, 0.86, 0.60, -W2 + 0.42, 0.43, -D2 + 0.34, F.white);
-        var drum = new T.Mesh(new T.CircleGeometry(0.19, 26), F.dark);
-        drum.position.set(-W2 + 0.42, 0.50, -D2 + 0.645); scene.add(drum);
+        /* 洗衣机门：一块纯黑圆片一眼就是模型。做不锈钢外圈 + 内凹深色玻璃 + 一道高光 */
+        var wcx = -W2 + 0.42, wcz = -D2 + 0.645;
+        var ringM = new T.MeshStandardMaterial({ color: 0xc6cbd0, roughness: 0.30, metalness: 0.62, envMapIntensity: 0.8 });
+        var ring = new T.Mesh(new T.RingGeometry(0.186, 0.214, 34), ringM);
+        ring.position.set(wcx, 0.50, wcz + 0.002); scene.add(ring);
+        var glassM = new T.MeshStandardMaterial({ color: 0x2b3238, roughness: 0.14, metalness: 0.28, envMapIntensity: 1.05 });
+        var drum = new T.Mesh(new T.CircleGeometry(0.186, 34), glassM);
+        drum.position.set(wcx, 0.50, wcz - 0.006); scene.add(drum);
+        var glint = new T.Mesh(new T.RingGeometry(0.09, 0.128, 26, 1, 0.55, 1.05),
+          new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, depthWrite: false }));
+        glint.position.set(wcx, 0.50, wcz - 0.004); scene.add(glint);
+        /* 面板：一条浅灰控制条 + 旋钮 */
+        bx(0.50, 0.10, 0.012, wcx, 0.80, wcz + 0.006, new T.MeshStandardMaterial({ color: 0xe8e6e2, roughness: 0.42 }));
+        cy(0.030, 0.030, 0.020, wcx + 0.11, 0.80, wcz + 0.016, new T.MeshStandardMaterial({ color: 0xb9bec4, roughness: 0.35, metalness: 0.5 }), 18).rotation.x = Math.PI / 2;
         plant(W2 - 0.45, -D2 + 0.40, 1.15);
         plant(0.40, D2 - 0.40, 0.85);
         bx(0.40, 0.05, 0.40, 0.55, 0.42, -0.10, F.lwood);
@@ -1357,6 +1371,44 @@
       var amb = new T.AmbientLight(0xa9b8cf, 0.05); scene.add(amb);
       var hemi = new T.HemisphereLight(0xdfe8f6, 0xb4aea2, 0.16); scene.add(hemi);
       /* 窗光：从左窗斜射进房间，给出方向感和明暗过渡，并投软阴影 */
+      /* ---- 自动接触阴影 ----
+         照片里每件站地的家具，底边和地面之间都压着一条暗边。手工只压了大件，
+         洗衣机、水桶、花盆这些就浮在浅色地砖上。这里给所有「挨地 + 自己投影」
+         的实体补一层柔和暗影；已被手工 shadow() 压住的不重复叠，免得发黑。 */
+      try { (function autoContact() {
+        var aoMat = new T.MeshBasicMaterial({ map: radialTexture(T, false), transparent: true,
+          depthWrite: false, color: 0x000000, opacity: 0.34 });
+        var box = new T.Box3(), cen = new T.Vector3(), list = [];
+        scene.traverse(function (o) {
+          if (!o.isMesh || !o.castShadow) return;
+          var m = o.material;
+          if (!m || m.transparent) return;
+          box.setFromObject(o);
+          var sx = box.max.x - box.min.x, sz = box.max.z - box.min.z;
+          if (box.min.y > 0.055 || box.max.y < 0.12) return;
+          if (sx < 0.16 || sz < 0.16) return;
+          cen.copy(box.min).add(box.max).multiplyScalar(0.5);
+          for (var i = 0; i < SHADOWS.length; i++) {
+            var sm = SHADOWS[i];
+            if (Math.abs(cen.x - sm.x) < sm.w * 0.45 && Math.abs(cen.z - sm.z) < sm.d * 0.45) return;
+          }
+          for (var j = 0; j < list.length; j++) {
+            if (Math.abs(cen.x - list[j][0]) < 0.14 && Math.abs(cen.z - list[j][1]) < 0.14) {
+              if (sx * sz > list[j][2] * list[j][3]) list[j] = [cen.x, cen.z, sx, sz];
+              return;
+            }
+          }
+          list.push([cen.x, cen.z, sx, sz]);
+        });
+        list.forEach(function (a) {
+          var pl = new T.Mesh(new T.PlaneGeometry(a[2] * 1.06, a[3] * 1.06), aoMat);
+          pl.rotation.x = -Math.PI / 2;
+          pl.position.set(a[0] + 0.012, 0.011, a[1] - 0.010);
+          pl.renderOrder = 1;
+          scene.add(pl);
+        });
+      })(); } catch (eAO) {}
+
       var winLight = new T.DirectionalLight(0xffe9c9, 1.05);
       winLight.position.set(-W2 - 1.6, winY + 1.1, winZ + 0.7);
       winLight.target.position.set(1.0, 0.1, 0.35);
