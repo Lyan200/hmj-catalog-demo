@@ -1229,20 +1229,16 @@
         bx(0.40, 0.05, 0.40, 0.55, 0.42, -0.10, F.lwood);
         bx(0.04, 0.42, 0.04, 0.55, 0.21, -0.26, F.dark);
         bx(0.40, 0.44, 0.04, 0.55, 0.66, -0.28, F.lwood);
-        var bar = cy(0.012, 0.012, Math.min(1.5, W - 0.9), 0, 1.86, -0.10, F.dark, 8);
-        bar.rotation.z = Math.PI / 2;
-        /* 晾衣杆上挂三件：一件衬衫、一条毛巾、一块大布 */
-        var rail2 = cy(0.010, 0.010, Math.min(1.6, W - 0.7), 0.30, 1.98, -0.10, metalMat, 8);
-        rail2.rotation.z = Math.PI / 2;
-        cloth(0.12, 1.955, -0.10, 0.46, 0.62, F.white);
-        cloth(0.62, 1.955, -0.10, 0.34, 0.44, F.pillow);
-        cloth(-0.55, 1.90, -0.10, 0.52, 0.36, F.cream);
-        /* 衣架：两条斜杆 + 一个钩 */
-        [0.12, 0.62].forEach(function (hx, i2) {
-          var w2 = i2 ? 0.15 : 0.17;
-          var a1 = cy(0.004, 0.004, w2 * 2.05, hx - w2 * 0.5, 1.955, -0.10, metalMat, 6); a1.rotation.z = 0.42;
-          var a2b = cy(0.004, 0.004, w2 * 2.05, hx + w2 * 0.5, 1.955, -0.10, metalMat, 6); a2b.rotation.z = -0.42;
-        });
+        /* 角落清洁角：一把拖把 + 一只水桶（阳台常见摆法）。
+           这里不再挂晾晒衣物——挂一排浅色布在缩略图里会被看成三头吊灯（QA R4-02） */
+        var mop = cy(0.010, 0.010, 1.30, -W2 + 0.98, 0.68, -D2 + 0.22, F.lwood, 8);
+        mop.rotation.z = 0.10;
+        bx(0.22, 0.07, 0.12, -W2 + 0.92, 0.05, -D2 + 0.22, F.dark);
+        cy(0.13, 0.10, 0.26, -W2 + 1.20, 0.13, -D2 + 0.30,
+          new T.MeshStandardMaterial({ color: 0x9fb6c6, roughness: 0.8, metalness: 0 }), 14);
+        /* 小桌上叠两条毛巾：一眼是布料，不是灯罩 */
+        bx(0.26, 0.05, 0.20, 0.55, 0.46, -0.10, new T.MeshStandardMaterial({ color: 0xc9b49a, roughness: 0.98, metalness: 0 }));
+        bx(0.24, 0.04, 0.18, 0.55, 0.51, -0.10, new T.MeshStandardMaterial({ color: 0xa9bccd, roughness: 0.98, metalness: 0 }));
         /* 角落两盆小绿植 + 一只小凳 */
         plant(0.95, -D2 + 0.20, 0.52);
         plant(-0.20, D2 - 0.35, 0.45);
