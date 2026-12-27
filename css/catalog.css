@@ -425,7 +425,7 @@ button.kchip{font:inherit;border:1px solid #dfe6ef}
   #tabbar a{font-size:9.5px}
   #tabbar a i{font-size:15px}
   .plancard .mini{flex:0 0 112px;width:112px}
-  .seg2 button,.seg3 button{padding:0 8px;font-size:11.5px}
+  .seg2 button,.seg3 button{padding:0 8px;font-size:11.5px;min-width:44px;flex:0 0 auto}
 }
 
 /* ===== 生成 3D 效果 ===== */
