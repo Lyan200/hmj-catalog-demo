@@ -1307,7 +1307,7 @@
           tface.position.set(tX, 0, tzF - 0.002);
           /* 单层平面投影会把自己整块命中（阴影贴图里写的就是这一层背面），
              正面布墙不投影，只接影子 */
-          tface.castShadow = false; tface.receiveShadow = false;
+          tface.castShadow = false; tface.receiveShadow = true;
           scene.add(tface);
           var roof = new T.Mesh(new T.ConeGeometry(tW * 0.755, tRoof, 4, 1, false), tentM);
           roof.position.set(tX, tHt + tRoof / 2 - 0.012, tZ);
@@ -1321,21 +1321,46 @@
             bx(0.026, tHt, 0.026, tX + c[0] * (tW / 2 - 0.001), tHt / 2, tZ + c[1] * (tD / 2 - 0.001),
               new T.MeshStandardMaterial({ color: 0x9a6640, roughness: 0.95, envMapIntensity: 0.22 }));
           });
-          /* 帐篷里壁：一个反向渲染的盒子，只露出朝里的面。门口透进来的光落在
-             后壁和侧壁上自然有明暗，洞口读起来是「一间能进去的小屋」，
-             不再是 R11 那块渐变黑板、也不是「灰拱 + 黑板」两块拼的（R13） */
-          var tInM = new T.MeshStandardMaterial({ color: 0x161009, roughness: 0.98,
-            metalness: 0, side: T.BackSide, envMapIntensity: 0.1 });
-          var tIn = new T.Mesh(new T.BoxGeometry(tW - 0.05, tHt - 0.03, tD - 0.05), tInM);
+          /* 帐篷里壁（R14）：洞里这些面以前全靠吸顶灯照亮，一关灯就退回纯黑洞。
+             现在内壁本身带一张画好的明暗（上暗、下暖、两侧压暗），用不吃光的材质，
+             开灯关灯洞里都看得见墙面、地垫和暖光，也不再一边纯黑一边过曝 */
+          var tInC = document.createElement('canvas'); tInC.width = 192; tInC.height = 256;
+          var tInG = tInC.getContext('2d');
+          var tInLin = tInG.createLinearGradient(0, 0, 0, 256);
+          tInLin.addColorStop(0, '#5e4832');
+          tInLin.addColorStop(0.55, '#5c4730');
+          tInLin.addColorStop(0.88, '#6e553a');
+          tInLin.addColorStop(1, '#654e34');
+          tInG.fillStyle = tInLin; tInG.fillRect(0, 0, 192, 256);
+          var tInL = tInG.createLinearGradient(0, 0, 34, 0);
+          tInL.addColorStop(0, 'rgba(12,7,3,0.22)');
+          tInL.addColorStop(1, 'rgba(12,7,3,0)');
+          tInG.fillStyle = tInL; tInG.fillRect(0, 0, 34, 256);
+          var tInR = tInG.createLinearGradient(192, 0, 158, 0);
+          tInR.addColorStop(0, 'rgba(12,7,3,0.22)');
+          tInR.addColorStop(1, 'rgba(12,7,3,0)');
+          tInG.fillStyle = tInR; tInG.fillRect(158, 0, 34, 256);
+          var tInRad = tInG.createRadialGradient(96, 236, 8, 96, 236, 110);
+          tInRad.addColorStop(0, 'rgba(172,133,88,0.6)');
+          tInRad.addColorStop(1, 'rgba(172,133,88,0)');
+          tInG.fillStyle = tInRad; tInG.fillRect(0, 0, 192, 256);
+          for (var tInI = 0; tInI < 900; tInI++) {
+            var tInA = 0.035 + Math.random() * 0.05;
+            tInG.fillStyle = 'rgba(' + (Math.random() < 0.5 ? '0,0,0' : '255,238,214') + ',' + tInA.toFixed(3) + ')';
+            tInG.fillRect(Math.random() * 192, Math.random() * 256, 2, 2);
+          }
+          var tInTex = new T.CanvasTexture(tInC);
+          if (T.sRGBEncoding !== undefined) tInTex.encoding = T.sRGBEncoding;
+          var tIn = new T.Mesh(new T.BoxGeometry(tW - 0.05, tHt - 0.03, tD - 0.05),
+            new T.MeshBasicMaterial({ map: tInTex, side: T.BackSide, toneMapped: false }));
           tIn.position.set(tX, (tHt - 0.03) / 2 + 0.004, tZ);
-          tIn.receiveShadow = true;
           scene.add(tIn);
-          /* 帐篷里铺一块地垫、靠后墙放一个抱枕：洞口里有个看得见的东西，
-             一眼就知道门后是间屋子，不是一块涂黑的板 */
-          var tMatM = new T.MeshStandardMaterial({ color: 0x2f2318, roughness: 0.98, envMapIntensity: 0.1 });
-          bx(tW - 0.16, 0.012, tD - 0.16, tX, 0.010, tZ, tMatM);
-          var tPil = bx(0.20, 0.075, 0.13, tX + 0.03, 0.045, tZ - tD / 2 + 0.16,
-            new T.MeshStandardMaterial({ color: 0x94795f, roughness: 0.97, envMapIntensity: 0.1 }));
+          /* 地垫铺到门槛前、靠后墙放一个抱枕：洞口里有个看得见的东西，
+             一眼就知道门后是间屋子；地垫铺满到底，下沿不留黑缝 */
+          var tMatM = new T.MeshBasicMaterial({ color: 0x6a5236, toneMapped: false });
+          bx(tW - 0.14, 0.012, tD - 0.02, tX, 0.010, tZ + 0.004, tMatM);
+          var tPil = bx(0.20, 0.075, 0.13, tX + 0.03, 0.045, tZ - tD / 2 + 0.17,
+            new T.MeshBasicMaterial({ color: 0x8a6f4e, toneMapped: false }));
           tPil.rotation.y = 0.18;
           /* 门槛：一条木头压边，室内外的地面才分开 */
           bx(0.352, 0.018, 0.055, tX, 0.009, tzF - 0.006, new T.MeshStandardMaterial({ color: 0x9a6640, roughness: 0.95, envMapIntensity: 0.22 }));
@@ -1587,9 +1612,9 @@
         var kBody = new T.Mesh(new T.LatheGeometry(kPr, 18), metalMat);
         kBody.position.set(kx, 0.904, kz);
         kBody.castShadow = true; kBody.receiveShadow = true; scene.add(kBody);
-        cy(0.030, 0.030, 0.010, kx, 1.064, kz, metalMat, 16);                      /* 壶盖 */
+        cy(0.035, 0.034, 0.011, kx, 1.063, kz, metalMat, 16);                      /* 壶盖 */
         var knob = new T.Mesh(new T.SphereGeometry(0.012, 10, 8), F.dark);
-        knob.position.set(kx, 1.073, kz); scene.add(knob);
+        knob.position.set(kx, 1.0735, kz); scene.add(knob);
         /* 壶嘴：两段折上去、末端收成细尖，尖端留一个暗口（R11：以前是一根直筒平口） */
         var sp1 = cy(0.016, 0.021, 0.068, kx + 0.071, 1.030, kz, metalMat, 8);
         sp1.rotation.z = -0.85;
