@@ -1280,7 +1280,35 @@
             map: texFabric('#b07a4e', '#e2c7a4', 41, 2), color: 0xffffff,
             roughness: 0.97, metalness: 0, envMapIntensity: 0.2 });
           var tX = -1.36, tZ = -0.12, tW = 0.68, tD = 0.62, tHt = 0.92, tRoof = 0.32;
-          var tent = bx(tW, tHt, tD, tX, tHt / 2, tZ, tentM);
+          /* R13：门洞要真的凹进去，帐身就不能再是一个实心箱。正面布墙单独做成
+             一整幅挖了拱门洞的板，左右后三面用薄板，中间塞一层反面渲染的内衬
+             当帐篷里壁——洞口后面是真实受光的内壁，不再是贴上去的渐变黑板 */
+          var tzF = tZ + tD / 2;
+          bx(0.022, tHt, tD, tX - tW / 2 + 0.011, tHt / 2, tZ, tentM);
+          bx(0.022, tHt, tD, tX + tW / 2 - 0.011, tHt / 2, tZ, tentM);
+          bx(tW, tHt, 0.022, tX, tHt / 2, tZ - tD / 2 + 0.011, tentM);
+          var tfS = new T.Shape();
+          tfS.moveTo(-tW / 2, 0); tfS.lineTo(tW / 2, 0);
+          tfS.lineTo(tW / 2, tHt); tfS.lineTo(-tW / 2, tHt); tfS.lineTo(-tW / 2, 0);
+          var tfH = new T.Path();
+          tfH.moveTo(-0.170, 0); tfH.lineTo(-0.170, 0.66);
+          tfH.absarc(0, 0.66, 0.170, Math.PI, 0, true);
+          tfH.lineTo(0.170, 0); tfH.lineTo(-0.170, 0);
+          tfS.holes.push(tfH);
+          var tfG = new T.ShapeGeometry(tfS, 18);
+          var tfUV = tfG.attributes.uv, tfP = tfG.attributes.position;
+          for (var tfi = 0; tfi < tfUV.count; tfi++) {
+            tfUV.setXY(tfi, (tfP.getX(tfi) + tW / 2) / tW, tfP.getY(tfi) / tHt);
+          }
+          /* 正面法线朝镜头、吃不到主光，只靠环境光，布面会比屋顶和侧墙暗一大截，
+             看起来像一块发黑的板。给正面单独一份材质，环境光给足 */
+          var tfM = tentM.clone(); tfM.envMapIntensity = 0.6;
+          var tface = new T.Mesh(tfG, tfM);
+          tface.position.set(tX, 0, tzF - 0.002);
+          /* 单层平面投影会把自己整块命中（阴影贴图里写的就是这一层背面），
+             正面布墙不投影，只接影子 */
+          tface.castShadow = false; tface.receiveShadow = false;
+          scene.add(tface);
           var roof = new T.Mesh(new T.ConeGeometry(tW * 0.755, tRoof, 4, 1, false), tentM);
           roof.position.set(tX, tHt + tRoof / 2 - 0.012, tZ);
           roof.rotation.y = Math.PI / 4;
@@ -1293,32 +1321,24 @@
             bx(0.026, tHt, 0.026, tX + c[0] * (tW / 2 - 0.001), tHt / 2, tZ + c[1] * (tD / 2 - 0.001),
               new T.MeshStandardMaterial({ color: 0x9a6640, roughness: 0.95, envMapIntensity: 0.22 }));
           });
-          /* 门洞：方形门 + 圆拱顶，占正面大半，深色开口看得出能钻进去。
-             纯色开口必须关掉色调映射，否则被 ACES 拉亮成一块奶油色板（R10）。
-             R11：一块纯黑读起来像没贴图的洞——改成下部略暖、越往上越深的渐变布面，
-             再加一圈凸出的门框压边，洞口就有纵深 */
-          var ddC = document.createElement('canvas'); ddC.width = 96; ddC.height = 128;
-          var ddg = ddC.getContext('2d');
-          var ddGrad = ddg.createLinearGradient(0, 0, 0, 128);
-          ddGrad.addColorStop(0, '#040302');
-          ddGrad.addColorStop(0.55, '#0a0806');
-          ddGrad.addColorStop(0.86, '#1c1510');
-          ddGrad.addColorStop(1, '#2a211a');
-          ddg.fillStyle = ddGrad; ddg.fillRect(0, 0, 96, 128);
-          var ddRad = ddg.createRadialGradient(48, 120, 3, 48, 120, 48);
-          ddRad.addColorStop(0, 'rgba(96,74,50,0.5)');
-          ddRad.addColorStop(1, 'rgba(96,74,50,0)');
-          ddg.fillStyle = ddRad; ddg.fillRect(0, 0, 96, 128);
-          var ddTex = new T.CanvasTexture(ddC);
-          if (T.sRGBEncoding !== undefined) ddTex.encoding = T.sRGBEncoding;
-          var doorM = new T.Mesh(new T.PlaneGeometry(0.34, 0.66),
-            new T.MeshBasicMaterial({ map: ddTex, side: T.DoubleSide, toneMapped: false }));
-          doorM.position.set(tX, 0.33, tZ + tD / 2 + 0.004);
-          scene.add(doorM);
-          var doorTop = new T.Mesh(new T.CircleGeometry(0.17, 16),
-            new T.MeshBasicMaterial({ color: 0x0a0806, side: T.DoubleSide, toneMapped: false }));
-          doorTop.position.set(tX, 0.66, tZ + tD / 2 + 0.004);
-          scene.add(doorTop);
+          /* 帐篷里壁：一个反向渲染的盒子，只露出朝里的面。门口透进来的光落在
+             后壁和侧壁上自然有明暗，洞口读起来是「一间能进去的小屋」，
+             不再是 R11 那块渐变黑板、也不是「灰拱 + 黑板」两块拼的（R13） */
+          var tInM = new T.MeshStandardMaterial({ color: 0x161009, roughness: 0.98,
+            metalness: 0, side: T.BackSide, envMapIntensity: 0.1 });
+          var tIn = new T.Mesh(new T.BoxGeometry(tW - 0.05, tHt - 0.03, tD - 0.05), tInM);
+          tIn.position.set(tX, (tHt - 0.03) / 2 + 0.004, tZ);
+          tIn.receiveShadow = true;
+          scene.add(tIn);
+          /* 帐篷里铺一块地垫、靠后墙放一个抱枕：洞口里有个看得见的东西，
+             一眼就知道门后是间屋子，不是一块涂黑的板 */
+          var tMatM = new T.MeshStandardMaterial({ color: 0x2f2318, roughness: 0.98, envMapIntensity: 0.1 });
+          bx(tW - 0.16, 0.012, tD - 0.16, tX, 0.010, tZ, tMatM);
+          var tPil = bx(0.20, 0.075, 0.13, tX + 0.03, 0.045, tZ - tD / 2 + 0.16,
+            new T.MeshStandardMaterial({ color: 0x94795f, roughness: 0.97, envMapIntensity: 0.1 }));
+          tPil.rotation.y = 0.18;
+          /* 门槛：一条木头压边，室内外的地面才分开 */
+          bx(0.352, 0.018, 0.055, tX, 0.009, tzF - 0.006, new T.MeshStandardMaterial({ color: 0x9a6640, roughness: 0.95, envMapIntensity: 0.22 }));
           /* 门框压边：两根门柱 + 半圆拱，凸出布面 2cm，洞口才有进深 */
           var dFrameM = new T.MeshStandardMaterial({ color: 0x9a6640, roughness: 0.95, envMapIntensity: 0.22 });
           bx(0.018, 0.62, 0.026, tX - 0.179, 0.35, tZ + tD / 2 + 0.008, dFrameM);
@@ -1557,17 +1577,19 @@
            看不出是壶（R10） */
         var kx = -W2 + cw * 0.95, kz = -D2 + 0.20;
         /* 壶身：下宽上略收的壶形（R12：上一版收腰又放肩，渲染成沙漏/花瓶）；
-           壶盖直径收到比壶颈小一号，不再像搁在口沿上的碟子 */
+           壶盖直径收到比壶颈小一号，不再像搁在口沿上的碟子。
+           R13：肩头补几段收口过渡，直筒截断的硬肩改成圆肩，不再像一只桶 */
         var kPr = [[0.070, 0.000], [0.070, 0.006], [0.068, 0.020], [0.064, 0.055],
-                   [0.061, 0.095], [0.059, 0.125], [0.057, 0.146], [0.056, 0.150]].map(function (p) {
+                   [0.061, 0.095], [0.059, 0.125], [0.058, 0.140], [0.056, 0.149],
+                   [0.052, 0.156], [0.044, 0.160], [0.033, 0.161]].map(function (p) {
           return new T.Vector2(p[0], p[1]);
         });
         var kBody = new T.Mesh(new T.LatheGeometry(kPr, 18), metalMat);
         kBody.position.set(kx, 0.904, kz);
         kBody.castShadow = true; kBody.receiveShadow = true; scene.add(kBody);
-        cy(0.053, 0.053, 0.009, kx, 1.055, kz, metalMat, 16);                      /* 壶盖 */
-        var knob = new T.Mesh(new T.SphereGeometry(0.013, 10, 8), F.dark);
-        knob.position.set(kx, 1.064, kz); scene.add(knob);
+        cy(0.030, 0.030, 0.010, kx, 1.064, kz, metalMat, 16);                      /* 壶盖 */
+        var knob = new T.Mesh(new T.SphereGeometry(0.012, 10, 8), F.dark);
+        knob.position.set(kx, 1.073, kz); scene.add(knob);
         /* 壶嘴：两段折上去、末端收成细尖，尖端留一个暗口（R11：以前是一根直筒平口） */
         var sp1 = cy(0.016, 0.021, 0.068, kx + 0.071, 1.030, kz, metalMat, 8);
         sp1.rotation.z = -0.85;
