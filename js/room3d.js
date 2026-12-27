@@ -311,12 +311,21 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(host.clientWidth || 360, host.clientHeight || 270, false);
       if ('outputEncoding' in renderer) renderer.outputEncoding = T.sRGBEncoding;
-      if ('toneMapping' in renderer) { renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92; }
+      if ('toneMapping' in renderer) { renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; }
       /* 窗光是唯一有方向的硬光，让它投软阴影：灯体、踢脚线、窗框在地面和墙上的
          那几道影子，比任何贴图都更像一张照片。 */
       /* 实时阴影：部分移动端 GPU/软件渲染器上深度贴图会整屏变黑，
          宁可不要影子也不能给一坨黑图，所以关掉，影子用贴花模拟。 */
-      renderer.shadowMap.enabled = false;
+      /* 实时阴影：先只开窗光一层（PCFSoft、2048），软件渲染器上实测不黑屏再保留；
+         灯光的阴影随开灯状态走，没开灯时不投 */
+      renderer.shadowMap.enabled = true;
+      if ('PCFSoftShadowMap' in T) renderer.shadowMap.type = T.PCFSoftShadowMap;
+      /* 软件渲染器（没有真 GPU 的环境）不跑实时阴影，别把一帧拖到几百毫秒 */
+      try {
+        var glx = renderer.getContext(), dbg = glx.getExtension('WEBGL_debug_renderer_info');
+        var rname = dbg ? glx.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : glx.getParameter(glx.RENDERER);
+        if (/swiftshader|software|llvmpipe|basic render/i.test(String(rname))) renderer.shadowMap.enabled = false;
+      } catch (e) {}
       renderer.domElement.style.cssText = 'display:block;width:100%;height:100%';
       host.appendChild(renderer.domElement);
       if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
@@ -364,7 +373,7 @@
       var floor = new T.Mesh(new T.PlaneGeometry(W, D), floorMat);
       floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
       var ceil = new T.Mesh(new T.PlaneGeometry(W, D), ceilMat);
-      ceil.rotation.x = Math.PI / 2; ceil.position.y = H; ceil.receiveShadow = true; scene.add(ceil);
+      ceil.rotation.x = Math.PI / 2; ceil.position.y = H; ceil.receiveShadow = false; scene.add(ceil);
       var back = new T.Mesh(new T.PlaneGeometry(W, H), wallMat);
       back.position.set(0, H / 2, -D2); back.receiveShadow = true; scene.add(back);
       var left = new T.Mesh(new T.PlaneGeometry(D, H), wallMat);
@@ -604,20 +613,25 @@
       function sofa(x, z, ry, sw) {
         sw = sw || 2.05;
         var dep = 0.92, g = new T.Group();
-        var base = rbox(sw, 0.22, dep, 0.04, F.sofa); base.position.y = 0.24; g.add(base);
-        var back = rbox(sw, 0.60, 0.17, 0.06, F.sofa);
-        back.position.set(0, 0.56, -dep / 2 + 0.085); back.rotation.x = 0.06; g.add(back);
+        /* 坐垫压到座框上、靠垫坐在坐垫上、扶手比靠背低一截：
+           三块板子各自悬空、缝又宽，是上一版「一看就是模型」的根子 */
+        var base = rbox(sw, 0.20, dep, 0.04, F.sofa); base.position.y = 0.25; g.add(base);
+        var back = rbox(sw, 0.66, 0.18, 0.06, F.sofa);
+        back.position.set(0, 0.60, -dep / 2 + 0.09); back.rotation.x = 0.05; g.add(back);
         [-1, 1].forEach(function (s) {
-          var arm = rbox(0.18, 0.36, dep - 0.02, 0.06, F.sofa);
-          arm.position.set(s * (sw / 2 - 0.09), 0.45, 0); g.add(arm);
+          var arm = rbox(0.19, 0.44, dep - 0.01, 0.07, F.sofa);
+          arm.position.set(s * (sw / 2 - 0.095), 0.47, 0); g.add(arm);
+          /* 扶手顶压一道软垫，扶手才不像一块立着的砖 */
+          var armPad = rbox(0.19, 0.06, dep - 0.06, 0.03, F.sofaC);
+          armPad.position.set(s * (sw / 2 - 0.095), 0.70, 0.005); g.add(armPad);
         });
         var cw = (sw - 0.40) / 3;
         for (var i = 0; i < 3; i++) {
           var cxx = -sw / 2 + 0.20 + cw * (i + 0.5);
-          var cu = rbox(cw - 0.03, 0.15, dep - 0.26, 0.05, F.sofaC);
-          cu.position.set(cxx, 0.40, 0.02); g.add(cu);
-          var bk = rbox(cw - 0.04, 0.40, 0.15, 0.05, F.sofaC);
-          bk.position.set(cxx, 0.60, -dep / 2 + 0.235); bk.rotation.x = -0.12; g.add(bk);
+          var cu = rbox(cw - 0.006, 0.19, dep - 0.17, 0.06, F.sofaC);
+          cu.position.set(cxx, 0.445, 0.045); g.add(cu);
+          var bk = rbox(cw - 0.008, 0.46, 0.21, 0.06, F.sofaC);
+          bk.position.set(cxx, 0.63, -dep / 2 + 0.28); bk.rotation.x = -0.15; g.add(bk);
         }
         var p1 = rbox(0.40, 0.38, 0.13, 0.06, F.pillow);
         p1.position.set(-sw / 2 + 0.42, 0.62, -dep / 2 + 0.34); p1.rotation.set(-0.22, 0.26, 0.06); g.add(p1);
@@ -687,9 +701,9 @@
         scene.add(m); return m;
       }
       /* 窗帘：一块带竖向褶皱的软布，挂在窗两侧 */
-      F.curtain = fabMat('#c2b49c', '#efe7d8', 31, 2);
+      F.curtain = fabMat('#a6b0a6', '#eef2ea', 31, 2);
       function curtain(z, hgt, yTop) {
-        var g2 = new T.PlaneGeometry(0.36, hgt, 16, 1);
+        var g2 = new T.PlaneGeometry(0.46, hgt, 18, 1);
         var p = g2.attributes.position;
         for (var i = 0; i < p.count; i++) {
           p.setZ(i, Math.sin(p.getX(i) * 34) * 0.038);
@@ -1076,7 +1090,11 @@
         bx(0.46, 0.44, 0.42, -1.30, 0.22, -D2 + 0.28, F.wood);
         bx(0.46, 0.44, 0.42, 1.06, 0.22, -D2 + 0.28, F.wood);
         bx(0.58, 2.05, 1.30, W2 - 0.30, 1.03, 0.55, F.lwood);
+        /* 衣柜：顶部封板 + 中缝 + 两扇门的内凹缝 + 踢脚，柜体才不会看成贴墙的板 */
+        bx(0.62, 0.05, 1.34, W2 - 0.30, 2.07, 0.55, F.wood);
         bx(0.02, 2.00, 0.014, W2 - 0.605, 1.03, 0.55, F.wood);
+        bx(0.02, 1.86, 0.010, W2 - 0.606, 1.06, 0.55, new T.MeshStandardMaterial({ color: 0x5c4630, roughness: 0.8 }));
+        bx(0.62, 0.10, 1.30, W2 - 0.30, 0.06, 0.55, F.dark);
         tableLamp(-1.30, 0.44, -D2 + 0.28);
         tableLamp(1.06, 0.44, -D2 + 0.28);
         art(1.00, 0.62, -0.10, 1.90, -D2 + 0.03);
@@ -1154,9 +1172,12 @@
         }
         bx(0.42, 0.03, 0.34, -W2 + cw * 0.6, 0.915, -D2 + 0.30, F.dark);
         cy(0.02, 0.02, 0.26, -W2 + cw * 0.6, 1.00, -D2 + 0.16, F.dark, 10);
-        bx(0.62, 1.78, 0.66, W2 - 0.38, 0.89, 0.30, cabMat);
-        bx(0.012, 1.62, 0.66, W2 - 0.38, 0.92, 0.30, F.dark);
-        cy(0.05, 0.05, 0.02, W2 - 0.38, 1.20, 0.02, F.dark, 12);
+        /* 冰箱：不锈钢、上下两扇门、竖把手，和旁边的木色橱柜分开 */
+        var steel = new T.MeshStandardMaterial({ color: 0xd7dade, roughness: 0.26, metalness: 0.5, envMapIntensity: 0.75 });
+        bx(0.66, 1.82, 0.70, W2 - 0.40, 0.93, 0.30, steel);
+        bx(0.008, 1.80, 0.012, W2 - 0.732, 1.34, 0.30, F.dark);
+        bx(0.012, 0.58, 0.020, W2 - 0.738, 1.63, 0.26, metalMat);
+        bx(0.012, 0.58, 0.020, W2 - 0.738, 0.92, 0.26, metalMat);
         /* 挡水墙砖：台面与上柜之间那一条，是厨房照片里最典型的细节 */
         var bsp = new T.Mesh(new T.BoxGeometry(cw, 0.56, 0.018), new T.MeshStandardMaterial({
           color: 0xece9e2, roughness: 0.24, metalness: 0.02, envMapIntensity: 0.55 }));
@@ -1203,9 +1224,18 @@
         /* 淋浴区：一条挡水石 + 墙上的花洒，不做玻璃隔断（挡在镜头前会把画面割两半） */
         bx(0.90, 0.05, 0.90, -W2 + 0.52, 0.025, 0.62, new T.MeshStandardMaterial({ color: 0xe6e3db, roughness: 0.35 }));
         cy(0.06, 0.06, 0.012, -W2 + 0.20, 0.012, 0.62, metalMat, 14);
-        cy(0.012, 0.012, 0.30, -W2 + 0.26, 2.14, 0.52, F.dark, 8);
-        bx(0.20, 0.02, 0.20, -W2 + 0.36, 2.26, 0.52, F.dark);
+        var spipe = cy(0.010, 0.010, 0.34, -W2 + 0.24, 2.02, 0.52, metalMat, 8);
+        var sarm = cy(0.008, 0.008, 0.26, -W2 + 0.36, 2.19, 0.52, metalMat, 8); sarm.rotation.z = Math.PI / 2;
+        var shead = cy(0.105, 0.105, 0.022, -W2 + 0.50, 2.185, 0.52, metalMat, 22);
         bx(0.34, 0.018, 0.16, -0.10, 1.30, -D2 + 0.10, metalMat);   /* 侧边小置物板，别挡镜面 */
+        /* 淋浴玻璃：一扇固定扇 + 顶部贴墙横杆，透明材质不割画面，但一眼看出这里是淋浴区 */
+        var gMat = new T.MeshStandardMaterial({ color: 0xdfeaf2, roughness: 0.05, metalness: 0.0,
+          transparent: true, opacity: 0.15, envMapIntensity: 1.3, side: T.DoubleSide, depthWrite: false });
+        var gpl = new T.Mesh(new T.PlaneGeometry(0.86, 1.92), gMat);
+        gpl.rotation.y = Math.PI / 2;
+        gpl.position.set(-W2 + 0.92, 1.01, 0.62);
+        scene.add(gpl);
+        var gt = cy(0.009, 0.009, 0.88, -W2 + 0.92, 1.99, 0.62, metalMat, 8); gt.rotation.x = Math.PI / 2;
         /* 毛巾杆 + 挂着的毛巾、台面上的龙头和漱口杯 */
         var tb = cy(0.010, 0.010, 0.44, W2 - 0.05, 1.30, 0.02, metalMat, 8);
         tb.rotation.x = Math.PI / 2;
@@ -1327,10 +1357,10 @@
       var amb = new T.AmbientLight(0xa9b8cf, 0.05); scene.add(amb);
       var hemi = new T.HemisphereLight(0xdfe8f6, 0xb4aea2, 0.16); scene.add(hemi);
       /* 窗光：从左窗斜射进房间，给出方向感和明暗过渡，并投软阴影 */
-      var winLight = new T.DirectionalLight(0xdae6f6, 0.68);
+      var winLight = new T.DirectionalLight(0xffe9c9, 1.05);
       winLight.position.set(-W2 - 1.6, winY + 1.1, winZ + 0.7);
       winLight.target.position.set(1.0, 0.1, 0.35);
-      winLight.castShadow = false;
+      winLight.castShadow = true;
       winLight.shadow.mapSize.width = winLight.shadow.mapSize.height = 1024;
       var sc = winLight.shadow.camera;
       sc.left = -3.2; sc.right = 3.2; sc.top = 3.0; sc.bottom = -2.4; sc.near = 0.5; sc.far = 12;
@@ -1340,8 +1370,9 @@
       winLight.shadow.radius = 3;
       scene.add(winLight.target); scene.add(winLight);
 
-      var lampLight = new T.PointLight(TEMPS[1], 0, 5.0, 2);
-      lampLight.castShadow = true;
+      var lampLight = new T.PointLight(TEMPS[1], 0, 7.0, 2);
+      /* 点光源阴影要渲六面深度图，手机上太贵；灯下暗部用贴花就够了，只留窗光一层实时阴影 */
+      lampLight.castShadow = false;
       lampLight.shadow.mapSize.width = lampLight.shadow.mapSize.height = 1024;
       lampLight.shadow.camera.near = 0.12;
       lampLight.shadow.camera.far = 9;
@@ -1710,7 +1741,7 @@
       }
 
             /* 各类灯的照度：点位离墙越近，强度越要压，否则光斑过曝、外面死黑 */
-      var INTS = { ceiling: 3.6, pendant: 3.6, spot: 2.6, wall: 3.0, floor: 3.4, table: 3.2 };
+      var INTS = { ceiling: 5.2, pendant: 4.8, spot: 3.4, wall: 3.6, floor: 4.6, table: 4.0 };
       var on = !!opt.on, ti = opt.t | 0;
       if (ti < 0 || ti > 2) ti = 1;
       var curInt = 0, wantInt = 0, curPool = 0, wantPool = 0;
@@ -1737,15 +1768,18 @@
         wallWash.material.color.setHex(c);
         ceilWash.material.color.setHex(c);
         lampRoot.traverse(function (o) {
+          if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; }
+        });
+        lampRoot.traverse(function (o) {
           if (o.isMesh && o.material && o.material.isMeshStandardMaterial && o.material.roughness >= 0.6) {
             o.material.emissive.setHex(c);
-            o.material.emissiveIntensity = on ? 0.30 : 0;
+            o.material.emissiveIntensity = on ? 0.55 : 0;
           }
         });
         for (var i = 0; i < emissives.length; i++) emissives[i].color.setHex(c);
-        amb.intensity = on ? 0.045 : 0.10;
-        hemi.intensity = on ? 0.14 : 0.36;
-        winLight.intensity = on ? (RT.bright ? 0.34 : 0.26) : (RT.bright ? 0.86 : 0.62);
+        amb.intensity = on ? 0.04 : 0.07;
+        hemi.intensity = on ? 0.12 : 0.20;
+        winLight.intensity = on ? (RT.bright ? 0.62 : 0.56) : (RT.bright ? 1.18 : 1.02);
         wantInt = on ? (INTS[pos] || 1.55) * LSC : 0;
         wantPool = on ? 0.30 : 0;
         if (instant) { curInt = wantInt; curPool = wantPool; }
