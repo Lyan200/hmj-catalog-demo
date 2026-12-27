@@ -349,6 +349,12 @@
       /* 相机退到前墙外面：前墙是单面材质，从外面看不见，等于把房间剖开看 */
       cam.position.set(W * 0.14, Math.min(1.38, H * 0.50), D2 + (D < 2.7 ? 1.10 : D * 0.24));
       var yaw = D < 2.7 ? 0.13 : 0.24, pitch = D < 2.7 ? 0.028 : 0.012;
+      /* 儿童房床左侧那条地面（放小帐篷的位置）在默认机位下正好被床沿切掉，
+         镜头往左让半步，床和小帐篷都进画面，床尾右侧的衣柜仍在取景内 */
+      if ((opt.room || '') === 'bedroom' && opt.rid === 'br3') {
+        cam.position.x -= 0.36;
+        yaw += 0.045;
+      }
       function look() { cam.rotation.y = yaw; cam.rotation.x = pitch; }
       look();
 
@@ -1250,41 +1256,61 @@
              所以童趣道具放在床侧靠窗那条地面（画面里看得见），不再塞床尾 */
           var kidRug = new T.Mesh(new T.PlaneGeometry(0.92, 0.86, 6, 6),
             new T.MeshStandardMaterial({ color: 0xc9d8e6, roughness: 0.95, metalness: 0 }));
-          kidRug.rotation.x = -Math.PI / 2; kidRug.position.set(-W2 + 0.52, 0.0045, -0.76);
+          kidRug.rotation.x = -Math.PI / 2; kidRug.position.set(-1.30, 0.0045, 0.04);
           kidRug.receiveShadow = true; scene.add(kidRug);
           var blkCols = [0xd8756a, 0xe0b356, 0x76a86b, 0x6f8fbf];
           for (var bk2 = 0; bk2 < 4; bk2++) {
             bx(0.085, 0.085, 0.085, 1.22 + bk2 * 0.030, 0.048 + (bk2 > 1 ? 0.086 : 0), -0.62 + bk2 * 0.028,
               new T.MeshStandardMaterial({ color: blkCols[bk2 % 4], roughness: 0.7 }));
           }
-          /* 小帐篷：之前是两片斜插的纯色平面，远看像纸片山坡。
-             改成带布纹的五边锥形帐身 + 深色门口 + 顶部露出的支杆和旗子 */
+          /* 小帐篷：五边锥在默认视角里只剩一个窄三角，还是像纸片。
+             换成「方形帐身 + 四棱锥屋顶 + 正对镜头的门洞和两片掀起的门帘」，
+             这是儿童游戏帐篷最常见的形，正面朝镜头，门一眼看得见 */
           var tentM = new T.MeshStandardMaterial({
-            map: texFabric('#b3875a', '#e0c4a1', 41, 2), color: 0xffffff,
-            roughness: 0.97, metalness: 0, side: T.DoubleSide, envMapIntensity: 0.2 });
-          /* 帐篷放在床左侧、贴窗那一块空地上（x -1.80..-1.00），
-             原先 tX=-0.92 正好插进床架里，只有锥尖露出来 */
-          var tX = -W2 + 0.42, tZ = -0.82, tR = 0.41, tH = 1.26;
-          var tent = new T.Mesh(new T.ConeGeometry(tR, tH, 5, 1, true), tentM);
-          tent.position.set(tX, tH / 2, tZ); tent.rotation.y = 0.32;
-          tent.castShadow = true; tent.receiveShadow = true; scene.add(tent);
-          var tentIn = new T.Mesh(new T.ConeGeometry(tR - 0.03, tH - 0.06, 5, 1, true),
-            new T.MeshStandardMaterial({ color: 0x6b5a45, roughness: 1, side: T.BackSide }));
-          tentIn.position.set(tX, (tH - 0.06) / 2, tZ); tentIn.rotation.y = 0.32; scene.add(tentIn);
-          /* 门口：底边贴地的一块深色三角，看得出「能钻进去」 */
-          var doorM = new T.Mesh(new T.CircleGeometry(0.26, 3),
-            new T.MeshBasicMaterial({ color: 0x4a3d2e, side: T.DoubleSide }));
-          doorM.rotation.set(0, 0, Math.PI / 2);   /* 三角形平底朝下、尖朝上，立在帐篷正面 */
-          doorM.position.set(tX, 0.24, tZ + 0.34);
-          scene.add(doorM);
-          /* 顶部交叉的支杆 + 小旗 */
-          [-1, 1].forEach(function (ps) {
-            var pole = cy(0.010, 0.010, 0.36, tX + ps * 0.038, tH + 0.08, tZ - 0.02, F.lwood, 8);
-            pole.rotation.z = ps * 0.22;
+            map: texFabric('#b07a4e', '#e2c7a4', 41, 2), color: 0xffffff,
+            roughness: 0.97, metalness: 0, envMapIntensity: 0.2 });
+          var tX = -1.42, tZ = 0.02, tW = 0.68, tD = 0.62, tHt = 0.92, tRoof = 0.32;
+          var tent = bx(tW, tHt, tD, tX, tHt / 2, tZ, tentM);
+          var roof = new T.Mesh(new T.ConeGeometry(tW * 0.755, tRoof, 4, 1, false), tentM);
+          roof.position.set(tX, tHt + tRoof / 2 - 0.012, tZ);
+          roof.rotation.y = Math.PI / 4;
+          roof.castShadow = true; roof.receiveShadow = true; scene.add(roof);
+          /* 屋顶压边：一圈深一点的布，让屋顶和帐身分得开 */
+          bx(tW + 0.045, 0.032, tD + 0.045, tX, tHt - 0.005, tZ,
+            new T.MeshStandardMaterial({ color: 0xe3cdae, roughness: 0.95, envMapIntensity: 0.2 }));
+          /* 四角包边：布帐的骨架比整块方箱好认，正面两块正对镜头 */
+          [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(function (c) {
+            bx(0.026, tHt, 0.026, tX + c[0] * (tW / 2 - 0.001), tHt / 2, tZ + c[1] * (tD / 2 - 0.001),
+              new T.MeshStandardMaterial({ color: 0x9a6640, roughness: 0.95, envMapIntensity: 0.22 }));
           });
-          var flag = new T.Mesh(new T.PlaneGeometry(0.16, 0.10, 3, 1),
-            new T.MeshStandardMaterial({ color: 0xd8756a, roughness: 0.9, side: T.DoubleSide }));
-          flag.position.set(tX + 0.09, tH + 0.21, tZ - 0.02); scene.add(flag);
+          /* 门洞：方形门 + 圆拱顶，占正面大半，深色开口看得出能钻进去 */
+          var doorM = new T.Mesh(new T.PlaneGeometry(0.34, 0.62),
+            new T.MeshBasicMaterial({ color: 0x3a2f24, side: T.DoubleSide }));
+          doorM.position.set(tX, 0.35, tZ + tD / 2 + 0.004);
+          scene.add(doorM);
+          var doorTop = new T.Mesh(new T.CircleGeometry(0.17, 16),
+            new T.MeshBasicMaterial({ color: 0x3a2f24, side: T.DoubleSide }));
+          doorTop.position.set(tX, 0.66, tZ + tD / 2 + 0.004);
+          scene.add(doorTop);
+          /* 两片掀起的门帘，挂在门洞两侧 */
+          [-1, 1].forEach(function (ps) {
+            var flap = new T.Mesh(new T.PlaneGeometry(0.19, 0.66),
+              new T.MeshStandardMaterial({ color: 0xe0c8a4, roughness: 0.97, side: T.DoubleSide, envMapIntensity: 0.2 }));
+            flap.position.set(tX + ps * 0.245, 0.33, tZ + tD / 2 + 0.014);
+            flap.rotation.set(0.05, ps * 0.66, ps * 0.12);
+            scene.add(flap);
+          });
+          /* 正面门洞边上开一扇圆窗，帐篷里透光才像有人住 */
+          var win = new T.Mesh(new T.CircleGeometry(0.075, 18),
+            new T.MeshBasicMaterial({ color: 0x6f7b82 }));
+          win.position.set(tX - tW / 2 + 0.10, 0.62, tZ + tD / 2 + 0.004);
+          scene.add(win);
+          /* 屋脊小旗 */
+          var psh = new T.Shape();
+          psh.moveTo(0, 0.075); psh.lineTo(0.17, 0.038); psh.lineTo(0, -0.06); psh.lineTo(0, 0.075);
+          var pennant = new T.Mesh(new T.ShapeGeometry(psh),
+            new T.MeshStandardMaterial({ color: 0xd8756a, roughness: 0.9, side: T.DoubleSide, envMapIntensity: 0.25 }));
+          pennant.position.set(tX + 0.008, tHt + tRoof - 0.04, tZ); scene.add(pennant);
           /* 抱枕熊：身子 + 头 + 两只耳朵 */
           var bearM = new T.MeshStandardMaterial({ color: 0xa87850, roughness: 0.94 });
           /* 抱枕熊坐在床上靠枕头那边，比放地上更显眼也更像孩子的房间 */
@@ -1379,20 +1405,36 @@
            地柜改浅橡木、台面改浅石英，厨房立刻有了「材质」。 */
         var cabMat = new T.MeshStandardMaterial({ color: 0xc9b392, roughness: 0.52, metalness: 0.02, envMapIntensity: 0.42 });
         var topMat = new T.MeshStandardMaterial({ color: 0xeceae3, roughness: 0.24, metalness: 0.03, envMapIntensity: 0.6 });
-        bx(cw, 0.80, 0.58, cx0, 0.46, -D2 + 0.31, cabMat);
+        /* 台面和水槽的位置先算出来：台面要开孔、地柜要给盆体让出空腔 */
+        var ctY = 0.882, ctT = 0.9045;
+        var ctX0 = cx0 - (cw + 0.05) / 2, ctX1 = cx0 + (cw + 0.05) / 2;
+        var ctZ0 = -D2 - 0.01, ctZ1 = -D2 + 0.62;
+        var skX = -W2 + cw * 0.34, skZ = -D2 + 0.32;
+        var hw = 0.21, hd = 0.155;                      /* 盆孔半宽、半深 */
+        var hx0 = skX - hw, hx1 = skX + hw, hz0 = skZ - hd, hz1 = skZ + hd;
+        var hwid = hx1 - hx0;
+        /* 地柜分三段：水槽正下方留出盆体的空腔，前面补一块假抽屉面板——
+           正面看是连续的一排柜门，盆底却不会顶在柜体上 */
+        var cbZ = -D2 + 0.31;
+        bx(hx0 - ctX0, 0.80, 0.58, (ctX0 + hx0) / 2, 0.46, cbZ, cabMat);
+        bx(ctX1 - hx1, 0.80, 0.58, (hx1 + ctX1) / 2, 0.46, cbZ, cabMat);
+        bx(hwid, 0.64, 0.58, skX, 0.38, cbZ, cabMat);
+        bx(hwid, 0.165, 0.07, skX, 0.7775, -D2 + 0.565, cabMat);
         /* 踢脚：黑色金属材质（F.dark）在浅色地砖上会反光成一条噪点带，
            换成哑光深灰并抬离地面 6mm，和地面、阴影贴片彻底分开 */
         if (!F.toe) F.toe = new T.MeshStandardMaterial({ color: 0x5c534a, roughness: 0.95, metalness: 0.02, envMapIntensity: 0.2 });
         bx(cw, 0.088, 0.50, cx0, 0.067, -D2 + 0.35, F.toe);              /* 踢脚（底面 0.023，高过阴影贴片） */
-        bx(cw + 0.05, 0.045, 0.63, cx0, 0.882, -D2 + 0.305, topMat);    /* 台面 */
+        /* 台面：不整块铺，按水槽的位置切成四块，中间留出真正的盆孔（R9-03） */
+        bx(hx0 - ctX0, 0.045, ctZ1 - ctZ0, (ctX0 + hx0) / 2, ctY, (ctZ0 + ctZ1) / 2, topMat);
+        bx(ctX1 - hx1, 0.045, ctZ1 - ctZ0, (hx1 + ctX1) / 2, ctY, (ctZ0 + ctZ1) / 2, topMat);
+        bx(hwid, 0.045, hz0 - ctZ0, skX, ctY, (ctZ0 + hz0) / 2, topMat);
+        bx(hwid, 0.045, ctZ1 - hz1, skX, ctY, (hz1 + ctZ1) / 2, topMat);
         bx(cw, 0.68, 0.34, cx0, 1.86, -D2 + 0.18, cabMat);              /* 上柜 */
         /* 地柜门缝 + 拉手：一排柜门就是一条条竖线，没有它就是一整块板 */
         for (var ci = 1; ci < 4; ci++) {
           bx(0.008, 0.72, 0.012, cx0 - cw / 2 + cw * ci / 4, 0.46, -D2 + 0.604, F.dark);
           bx(0.16, 0.014, 0.020, cx0 - cw / 2 + cw * (ci - 0.5) / 4, 0.72, -D2 + 0.610, metalMat);
         }
-        bx(0.42, 0.03, 0.34, -W2 + cw * 0.6, 0.915, -D2 + 0.30, F.dark);
-        cy(0.02, 0.02, 0.26, -W2 + cw * 0.6, 1.00, -D2 + 0.16, F.dark, 10);
         /* 冰箱：不锈钢、上下两扇门、竖把手，和旁边的木色橱柜分开 */
         var steel = new T.MeshStandardMaterial({ color: 0xd7dade, roughness: 0.26, metalness: 0.5, envMapIntensity: 0.75 });
         bx(0.66, 1.82, 0.70, W2 - 0.40, 0.93, 0.30, steel);
@@ -1411,18 +1453,76 @@
         [-W2 + cw * 0.17, -W2 + cw * 0.50, -W2 + cw * 0.83].forEach(function (hx) {
           cy(0.007, 0.007, 0.13, hx, 1.58, -D2 + 0.362, metalMat, 8);
         });
-        /* 水槽 + 高弯龙头 */
-        bx(0.38, 0.020, 0.30, -W2 + cw * 0.34, 0.905, -D2 + 0.31, new T.MeshStandardMaterial({ color: 0x9aa0a4, roughness: 0.3, metalness: 0.7, envMapIntensity: 0.7 }));
-        cy(0.014, 0.014, 0.26, -W2 + cw * 0.34, 1.03, -D2 + 0.17, metalMat, 10);
-        var spout = cy(0.012, 0.012, 0.10, -W2 + cw * 0.34, 1.16, -D2 + 0.22, metalMat, 8);
+        /* 水槽：以前是台面上一块平贴片，远看台面根本没开盆（R9-03）。
+           台面已经在这块开好孔，这里补 17cm 深的盆壁、渐变盆底、下水口和压边 */
+        var skSteel = new T.MeshStandardMaterial({ color: 0x9aa1a7, roughness: 0.28, metalness: 0.8, envMapIntensity: 0.55 });
+        var skBed = 0.175;
+        /* 盆内壁比盆沿暗一档：平视时只看得见远侧内壁，够暗才读得出「凹下去了」 */
+        var skInner = new T.MeshStandardMaterial({ color: 0x5a6167, roughness: 0.42, metalness: 0.6, envMapIntensity: 0.35 });
+        bx(0.014, skBed, hd * 2, hx0 + 0.007, ctT - skBed / 2, skZ, skInner);
+        bx(0.014, skBed, hd * 2, hx1 - 0.007, ctT - skBed / 2, skZ, skInner);
+        bx(hwid, skBed, 0.014, skX, ctT - skBed / 2, hz0 + 0.007, skZ, skInner);
+        bx(hwid, skBed, 0.014, skX, ctT - skBed / 2, hz1 - 0.007, skZ, skInner);
+        var skc = document.createElement('canvas'); skc.width = 64; skc.height = 64;
+        var skg = skc.getContext('2d');
+        var skl = skg.createLinearGradient(0, 0, 0, 64);
+        skl.addColorStop(0, '#2c3135'); skl.addColorStop(0.42, '#545b61');
+        skl.addColorStop(0.78, '#878e94'); skl.addColorStop(1, '#b3b9be');
+        skg.fillStyle = skl; skg.fillRect(0, 0, 64, 64);
+        skg.globalAlpha = 0.30; skg.strokeStyle = '#31363b'; skg.lineWidth = 2;
+        skg.beginPath(); skg.arc(32, 32, 8, 0, Math.PI * 2); skg.stroke();
+        var skTex = new T.CanvasTexture(skc);
+        if (T.sRGBEncoding !== undefined) skTex.encoding = T.sRGBEncoding;
+        var skFloor = new T.Mesh(new T.PlaneGeometry(hwid - 0.02, hd * 2 - 0.02), new T.MeshBasicMaterial({ map: skTex }));
+        skFloor.rotation.x = -Math.PI / 2;
+        skFloor.position.set(skX, ctT - skBed + 0.004, skZ);
+        scene.add(skFloor);
+        cy(0.026, 0.026, 0.006, skX, ctT - skBed + 0.006, skZ, F.dark, 14);   /* 下水口 */
+        /* 远侧内壁顶上一道暗线：平视时靠它读得出盆凹下去了 */
+        bx(hwid - 0.02, 0.022, 0.014, skX, ctT - 0.014, hz0 + 0.018,
+          new T.MeshBasicMaterial({ color: 0x3b4045 }));
+        /* 盆沿：一圈不锈钢压边，正好压在台面的切缝上 */
+        bx(hwid + 0.08, 0.014, 0.042, skX, ctT + 0.006, hz0 - 0.018, skSteel);
+        bx(hwid + 0.08, 0.014, 0.042, skX, ctT + 0.006, hz1 + 0.018, skSteel);
+        bx(0.042, 0.014, hd * 2 + 0.036, hx0 - 0.018, ctT + 0.006, skZ, skSteel);
+        bx(0.042, 0.014, hd * 2 + 0.036, hx1 + 0.018, ctT + 0.006, skZ, skSteel);
+        /* 洗碗海绵丢在盆里、洗洁精立在盆后：一块灰板才像「在用的水槽」 */
+        bx(0.075, 0.030, 0.052, skX + 0.12, ctT - skBed + 0.030, skZ + 0.04,
+          new T.MeshStandardMaterial({ color: 0xd8c86a, roughness: 0.95 }));
+        cy(0.022, 0.024, 0.11, hx1 + 0.03, ctT + 0.062, hz0 - 0.055, F.ceramic, 12);
+        /* 高弯龙头：立在盆后方的台面上，出水嘴甩到盆心上方 */
+        cy(0.017, 0.020, 0.30, skX, ctT + 0.15, hz0 - 0.075, metalMat, 10);
+        var spout = cy(0.012, 0.012, 0.115, skX, ctT + 0.296, hz0 - 0.018, metalMat, 8);
         spout.rotation.x = Math.PI / 2;
+        cy(0.010, 0.010, 0.075, skX, ctT + 0.245, hz0 - 0.075, metalMat, 8);
         /* 砧板、烧水壶、一罐调料：台面有东西才像在用 */
-        bx(0.28, 0.020, 0.19, -W2 + cw * 0.80, 0.915, -D2 + 0.30, F.lwood, 0.18);
-        cy(0.070, 0.062, 0.15, -W2 + cw * 0.58, 0.975, -D2 + 0.20, metalMat, 16);
-        cy(0.030, 0.028, 0.10, -W2 + cw * 0.92, 0.945, -D2 + 0.18, F.ceramic, 12);
-        /* 灶台 + 抽油烟机 */
-        bx(0.56, 0.075, 0.40, -W2 + cw * 0.60, 1.66, -D2 + 0.20, metalMat);
-        bx(0.60, 0.10, 0.44, -W2 + cw * 0.60, 1.76, -D2 + 0.21, F.white);
+        bx(0.22, 0.020, 0.17, -W2 + cw * 0.99, 0.915, -D2 + 0.44, F.lwood, 0.18);
+        cy(0.070, 0.062, 0.15, -W2 + cw * 0.95, 0.975, -D2 + 0.20, metalMat, 16);
+        /* 灶台：黑色玻璃面板 + 四圈灶眼，比一块纯黑贴片好认 */
+        bx(0.62, 0.014, 0.50, -W2 + cw * 0.70, 0.9115, -D2 + 0.30,
+          new T.MeshStandardMaterial({ color: 0x101113, roughness: 0.12, metalness: 0.3, envMapIntensity: 0.5 }));
+        var ckC = document.createElement('canvas'); ckC.width = 128; ckC.height = 104;
+        var ckg = ckC.getContext('2d');
+        ckg.fillStyle = '#1b1c1f'; ckg.fillRect(0, 0, 128, 104);
+        [[34, 30, 15], [94, 30, 12], [34, 74, 12], [94, 74, 15]].forEach(function (r) {
+          ckg.strokeStyle = 'rgba(198,203,208,0.55)'; ckg.lineWidth = 3;
+          ckg.beginPath(); ckg.arc(r[0], r[1], r[2], 0, Math.PI * 2); ckg.stroke();
+          ckg.strokeStyle = 'rgba(160,166,172,0.28)'; ckg.lineWidth = 1.5;
+          ckg.beginPath(); ckg.arc(r[0], r[1], r[2] * 0.52, 0, Math.PI * 2); ckg.stroke();
+        });
+        var ckTex = new T.CanvasTexture(ckC);
+        if (T.sRGBEncoding !== undefined) ckTex.encoding = T.sRGBEncoding;
+        var ckTop = new T.Mesh(new T.PlaneGeometry(0.60, 0.48), new T.MeshBasicMaterial({ map: ckTex }));
+        ckTop.rotation.x = -Math.PI / 2;
+        ckTop.position.set(-W2 + cw * 0.70, 0.9192, -D2 + 0.30);
+        scene.add(ckTop);
+        /* 灶台上方的抽油烟机：上柜下方一块深色不锈钢罩 + 底面进风板 */
+        var hdM = new T.MeshStandardMaterial({ color: 0x8d949c, roughness: 0.34, metalness: 0.62, envMapIntensity: 0.5 });
+        bx(0.72, 0.13, 0.44, -W2 + cw * 0.70, 1.455, -D2 + 0.235, hdM);
+        bx(0.62, 0.018, 0.34, -W2 + cw * 0.70, 1.384, -D2 + 0.22,
+          new T.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.7, metalness: 0.2 }));
+        bx(0.14, 0.03, 0.06, -W2 + cw * 0.70 - 0.26, 1.40, -D2 + 0.42,
+          new T.MeshStandardMaterial({ color: 0xd8dde2, roughness: 0.5, metalness: 0.3 }));
         wallClock(0.95, 2.02, -D2 + 0.03, 0);
         doorAt(0.98, -D2 + 0.03, 0);
 
@@ -1561,39 +1661,56 @@
         bx(0.34, 0.09, 0.90, W2 - 0.32, 0.44, 0.55, F.wood);
         bx(0.30, 0.42, 0.06, W2 - 0.32, 0.21, 0.16, F.dark);
         bx(0.30, 0.42, 0.06, W2 - 0.32, 0.21, 0.94, F.dark);
-        /* 右墙原本一大片空白。一条挂衣杆 + 三只挂钩 + 两件外套 + 一只布袋，
-           玄关才有「进门脱外套」的样子。挂杆 1.66，衣服顶边贴着杆挂，
-           别让衣服顶边高过杆（会像浮在半空） */
-        var rodY = 1.66;
-        bx(0.03, 0.05, 0.78, W2 - 0.035, rodY, 0.55, F.wood);
-        [0.28, 0.55, 0.82].forEach(function (hz) {
-          var hk = cy(0.008, 0.008, 0.075, W2 - 0.07, rodY - 0.02, hz, metalMat, 8);
-          hk.rotation.z = Math.PI / 2;
-          var cap = new T.Mesh(new T.SphereGeometry(0.012, 8, 6), metalMat);
-          cap.position.set(W2 - 0.108, rodY - 0.02, hz); scene.add(cap);
+        /* 右墙原本一大片空白。一根挂衣杆 + 两件外套 + 一只布袋，
+           玄关才有「进门脱外套」的样子（第九轮 R9-01）。
+           杆离墙 14cm、肩线压到杆下 10cm，衣服挂上去也压不住杆；
+           外套用四棱台（上窄下宽，正面一条中缝）+ 领口 + 下摆 + 袖口，
+           不是一块贴墙的平板 */
+        var rodY = 1.70, rodX = W2 - 0.16;
+        var rod = cy(0.014, 0.014, 1.00, rodX, rodY, 0.55, metalMat, 12);
+        rod.rotation.x = Math.PI / 2;
+        [0.08, 1.02].forEach(function (bz) {
+          bx(0.145, 0.026, 0.026, W2 - 0.078, rodY, bz, metalMat);   /* 托杆 */
+          bx(0.028, 0.10, 0.028, W2 - 0.014, rodY - 0.02, bz, metalMat);
         });
-        /* 外套：用有厚度的板件拼（布片平面在这面墙上会被窗光照成一条浅色布带）。
-           身 + 肩 + 两只袖子 + 领口 */
-        var hallCoat = function (z, w, h, colHex) {
-          var cm = new T.MeshStandardMaterial({ color: colHex, roughness: 0.96, metalness: 0,
-            envMapIntensity: 0.10 });
-          var body = bx(0.075, h, w * 0.86, W2 - 0.155, rodY - 0.055 - h / 2, z, cm);
-          body.rotation.x = 0.015;
-          bx(0.095, 0.07, w, W2 - 0.155, rodY - 0.045, z, cm);              /* 肩 */
-          bx(0.10, 0.055, w * 0.34, W2 - 0.15, rodY - 0.012, z, cm);        /* 领口 */
+        var shY = rodY - 0.10;
+        var coatMesh = function (z, w, h, colHex) {
+          var cm = new T.MeshStandardMaterial({ color: colHex, roughness: 0.95, metalness: 0,
+            envMapIntensity: 0.06 });
+          var cd = w * 0.44;                                   /* 衣服前后的厚度 */
+          var cx = W2 - 0.04 - cd / 2;
+          /* 八边柱：俯视是个圆角矩形，上窄下宽，正面看就是一件挂着的衣服，
+             哪一面朝镜头轮廓都不会忽然变宽（四边柱转到斜角会窄一圈） */
+          var body = new T.Mesh(new T.CylinderGeometry(w * 0.40, w * 0.50, h, 8, 1, false), cm);
+          body.scale.x = cd / w;
+          body.position.set(cx, shY - h / 2, z);
+          body.castShadow = true; body.receiveShadow = true; scene.add(body);
+          /* 下摆：贴着衣身底边压一道深色边，底边才有重量、不「一刀切」 */
+          var hem = new T.Mesh(new T.CylinderGeometry(w * 0.50, w * 0.505, 0.055, 8, 1, false), cm);
+          hem.scale.x = cd / w;
+          hem.position.set(cx, shY - h + 0.02, z); scene.add(hem);
+          /* 领口：一圈立起来的深色布 */
+          var col = new T.Mesh(new T.CylinderGeometry(w * 0.17, w * 0.22, 0.075, 8, 1, false), cm);
+          col.scale.x = 0.5; col.position.set(cx, shY - 0.005, z); scene.add(col);
+          /* 两只袖子挂在两侧，稍往前一点 */
           [-1, 1].forEach(function (s) {
-            var sl = bx(0.072, h * 0.56, 0.10, W2 - 0.16, rodY - 0.055 - h * 0.28,
-              z + s * (w / 2 - 0.01), cm);
-            sl.rotation.x = s * 0.10;
-            sl.rotation.z = s * 0.045;
+            var sl = new T.Mesh(new T.CylinderGeometry(w * 0.085, w * 0.098, h * 0.55, 8, 1, false), cm);
+            sl.scale.x = 0.62;
+            sl.position.set(cx - cd * 0.10, shY - 0.03 - h * 0.275, z + s * (w * 0.40));
+            sl.rotation.z = s * 0.02;
+            sl.castShadow = true; scene.add(sl);
           });
+          /* 衣架：钩住杆的细铁丝 + 一条横肩 */
+          cy(0.005, 0.005, 0.115, rodX, rodY - 0.055, z, metalMat, 6);
+          bx(cd * 0.5, 0.016, w * 0.72, cx, shY + 0.012, z, F.dark);
         };
-        hallCoat(0.34, 0.46, 0.80, 0x39434e);
-        hallCoat(0.76, 0.42, 0.70, 0x574636);
-        /* 挂在中间钩上的布袋 */
-        bx(0.10, 0.26, 0.18, W2 - 0.17, rodY - 0.19, 0.55,
-          new T.MeshStandardMaterial({ color: 0x6c5b4c, roughness: 0.95 }));
-        bx(0.012, 0.12, 0.016, W2 - 0.17, rodY - 0.035, 0.55, F.dark);
+        coatMesh(0.26, 0.46, 0.74, 0x2f353b);
+        coatMesh(0.74, 0.42, 0.66, 0x4a3a28);
+        /* 布袋放在杆头底下的地上，比挂在杆上更像真的用过 */
+        var bag = rbox(0.11, 0.28, 0.20, 0.02,
+          new T.MeshStandardMaterial({ color: 0x6c5b4c, roughness: 0.95, envMapIntensity: 0.15 }));
+        bag.position.set(W2 - 0.36, 0.145, 0.34); bag.rotation.y = 0.22; scene.add(bag);
+        cy(0.006, 0.006, 0.16, W2 - 0.39, 0.30, 0.30, F.dark, 6);
         rug(0.90, 1.7, -0.10, 0.60);
         plant(W2 - 0.32, D2 - 0.42, 0.8);
         /* 入户门 + 凳子下的一双鞋 */
