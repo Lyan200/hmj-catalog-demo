@@ -1326,23 +1326,24 @@
           var dArch = new T.Mesh(new T.TorusGeometry(0.179, 0.010, 6, 20, Math.PI), dFrameM);
           dArch.position.set(tX, 0.66, tZ + tD / 2 + 0.008);
           scene.add(dArch);
-          /* 两片门帘：搭在门框两侧的布帘，下摆收窄（扎起来的样子），
-             布面带几道褶。R11：以前是支在圆窗正前方的白板，帘子和窗要分开 */
+          /* 两片门帘：窄幅布帘贴在门框外侧、只转 34°，帘子贴着门框立着，
+             不往门洞里伸（R12：以前 0.13 宽只转 24°，右片斜跨半个门洞，
+             1440 近景读成一块斜靠的木板）。帘面留几道褶和收窄的下摆 */
           var flapM = new T.MeshStandardMaterial({ map: texFabric('#c9a878', '#ecd8b6', 43, 2), color: 0xffffff,
             roughness: 0.97, side: T.DoubleSide, envMapIntensity: 0.2 });
           [-1, 1].forEach(function (ps) {
-            var fg = new T.PlaneGeometry(0.13, 0.64, 8, 6);
+            var fg = new T.PlaneGeometry(0.07, 0.62, 6, 6);
             var fpos = fg.attributes.position;
             for (var vi = 0; vi < fpos.count; vi++) {
               var vx = fpos.getX(vi), vy = fpos.getY(vi);
-              var v01 = (vy + 0.32) / 0.64;                  /* 0 底 → 1 顶 */
-              fpos.setX(vi, vx * (0.60 + 0.40 * v01));       /* 下摆收窄 */
-              fpos.setZ(vi, Math.sin((vx / 0.13 + 0.5) * Math.PI * 3.2) * 0.013 * (0.35 + 0.65 * (1 - v01)));
+              var v01 = (vy + 0.31) / 0.62;                  /* 0 底 → 1 顶 */
+              fpos.setX(vi, vx * (0.66 + 0.34 * v01));       /* 下摆收窄 */
+              fpos.setZ(vi, Math.sin((vx / 0.07 + 0.5) * Math.PI * 3.0) * 0.008 * (0.4 + 0.6 * (1 - v01)));
             }
             fg.computeVertexNormals();
             var flap = new T.Mesh(fg, flapM);
-            flap.position.set(tX + ps * 0.130, 0.330, tZ + tD / 2 + 0.034);
-            flap.rotation.set(0.02, ps * 0.42, ps * 0.07);
+            flap.position.set(tX + ps * 0.205, 0.320, tZ + tD / 2 + 0.014);
+            flap.rotation.set(0.02, ps * 0.60, ps * 0.05);
             scene.add(flap);
           });
           /* 正面门洞左边开一扇圆窗，帐篷里透光才像有人住。
@@ -1555,18 +1556,18 @@
         /* 烧水壶：壶身 + 壶嘴 + 提梁 + 壶盖钮。以前只有一只光面圆柱，
            看不出是壶（R10） */
         var kx = -W2 + cw * 0.95, kz = -D2 + 0.20;
-        /* 壶身：鼓肚收口的壶形（R11），以前是一只直筒罐子 */
-        var kPr = [[0.072, 0.000], [0.074, 0.008], [0.070, 0.030], [0.062, 0.060],
-                   [0.058, 0.085], [0.060, 0.105], [0.066, 0.130], [0.064, 0.143],
-                   [0.052, 0.150], [0.022, 0.152], [0.000, 0.152]].map(function (p) {
+        /* 壶身：下宽上略收的壶形（R12：上一版收腰又放肩，渲染成沙漏/花瓶）；
+           壶盖直径收到比壶颈小一号，不再像搁在口沿上的碟子 */
+        var kPr = [[0.070, 0.000], [0.070, 0.006], [0.068, 0.020], [0.064, 0.055],
+                   [0.061, 0.095], [0.059, 0.125], [0.057, 0.146], [0.056, 0.150]].map(function (p) {
           return new T.Vector2(p[0], p[1]);
         });
         var kBody = new T.Mesh(new T.LatheGeometry(kPr, 18), metalMat);
         kBody.position.set(kx, 0.904, kz);
         kBody.castShadow = true; kBody.receiveShadow = true; scene.add(kBody);
-        cy(0.052, 0.052, 0.010, kx, 1.055, kz, metalMat, 16);                      /* 壶口边 */
-        var knob = new T.Mesh(new T.SphereGeometry(0.014, 10, 8), F.dark);
-        knob.position.set(kx, 1.066, kz); scene.add(knob);
+        cy(0.053, 0.053, 0.009, kx, 1.055, kz, metalMat, 16);                      /* 壶盖 */
+        var knob = new T.Mesh(new T.SphereGeometry(0.013, 10, 8), F.dark);
+        knob.position.set(kx, 1.064, kz); scene.add(knob);
         /* 壶嘴：两段折上去、末端收成细尖，尖端留一个暗口（R11：以前是一根直筒平口） */
         var sp1 = cy(0.016, 0.021, 0.068, kx + 0.071, 1.030, kz, metalMat, 8);
         sp1.rotation.z = -0.85;
@@ -1577,11 +1578,12 @@
         spTip.position.set(kx + 0.116, 1.108, kz); scene.add(spTip);
         /* 提梁：一根从壶壁上沿跨过去的弯管，两端压进壶身
            （R11：以前半圆环两脚悬在壶口上方 1cm，像浮着） */
-        var hp = [[0.058, 1.040], [0.084, 1.068], [0.074, 1.098], [0.000, 1.108],
-                  [-0.074, 1.098], [-0.084, 1.068], [-0.058, 1.040]].map(function (p) {
-          return new T.Vector3(kx + p[0], p[1], kz);
+        /* 提梁绕壶轴转 32°：两端错开壶嘴那一侧，免得梁脚和壶嘴连成一根（R12） */
+        var hp = [[0.050, 1.038], [0.080, 1.066], [0.072, 1.096], [0.000, 1.106],
+                  [-0.072, 1.096], [-0.080, 1.066], [-0.050, 1.038]].map(function (p) {
+          return new T.Vector3(kx + p[0] * Math.cos(0.56), p[1], kz - p[0] * Math.sin(0.56));
         });
-        var kh = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(hp), 24, 0.0095, 6, false), metalMat);
+        var kh = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(hp), 24, 0.014, 6, false), metalMat);
         kh.castShadow = true; scene.add(kh);
 
         /* 灶台：黑色玻璃面板 + 四圈灶眼，比一块纯黑贴片好认 */
