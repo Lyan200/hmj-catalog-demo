@@ -660,7 +660,7 @@
     }
     if (window.HMJRoom) { go(); return; }
     var s = document.createElement('script');
-    s.src = 'js/room3d.js?v=16';
+    s.src = 'js/room3d.js?v=17';
     s.onload = go;
     s.onerror = function () { clearTimeout(to); sceneFail(sc, '3D 组件没加载下来，检查一下网络再点「再试一次」'); };
     document.head.appendChild(s);
@@ -1296,7 +1296,7 @@
     }
     if (window.HMJRoom) { go(); return; }
     var s = document.createElement('script');
-    s.src = 'js/room3d.js?v=16';
+    s.src = 'js/room3d.js?v=17';
     s.onload = go;
     s.onerror = function () { clearTimeout(to); note3D(host, '3D 组件没加载下来，检查一下网络再点「再试一次」', 'reg3d', r, p); };
     document.head.appendChild(s);
