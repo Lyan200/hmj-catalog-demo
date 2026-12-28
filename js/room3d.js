@@ -47,10 +47,10 @@
     var c = document.createElement('canvas'); c.width = 128; c.height = 256;
     var g = c.getContext('2d');
     var gr = g.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0.00, '#cfc7ba');
-    gr.addColorStop(0.16, '#d6cec1');
-    gr.addColorStop(0.55, '#dcd4c7');
-    gr.addColorStop(1.00, '#c8c0b2');
+    gr.addColorStop(0.00, '#c3bbae');
+    gr.addColorStop(0.16, '#cac2b5');
+    gr.addColorStop(0.55, '#cfc7ba');
+    gr.addColorStop(1.00, '#bdb5a7');
     g.fillStyle = gr; g.fillRect(0, 0, 128, 256);
     g.globalAlpha = 0.018;
     for (var q = 0; q < 260; q++) {
@@ -74,7 +74,7 @@
       while (x < 512) {
         var len = 300 + Math.random() * 220, t = Math.random();
         /* 冷一点的橡木色，不要橙；板与板之间明度差要大，才像拼接的地板 */
-        g.fillStyle = 'rgb(' + (139 + t * 30 | 0) + ',' + (120 + t * 26 | 0) + ',' + (98 + t * 22 | 0) + ')';
+        g.fillStyle = 'rgb(' + (124 + t * 26 | 0) + ',' + (105 + t * 22 | 0) + ',' + (84 + t * 19 | 0) + ')';
         g.fillRect(x, r * rh, len, rh);
         /* 木纹：一条主纹 + 若干细纹，让地板有方向感 */
         g.strokeStyle = 'rgba(38,26,16,.16)'; g.lineWidth = 1.4;
@@ -314,7 +314,8 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(host.clientWidth || 360, host.clientHeight || 270, false);
       if ('outputEncoding' in renderer) renderer.outputEncoding = T.sRGBEncoding;
-      if ('toneMapping' in renderer) { renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; }
+      var TU0 = (typeof window !== 'undefined' && window.HMJ_TUNE) || {};
+      if ('toneMapping' in renderer) { renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = TU0.exp != null ? TU0.exp : 0.88; }
       /* 窗光是唯一有方向的硬光，让它投软阴影：灯体、踢脚线、窗框在地面和墙上的
          那几道影子，比任何贴图都更像一张照片。 */
       /* 实时阴影：部分移动端 GPU/软件渲染器上深度贴图会整屏变黑，
@@ -347,11 +348,11 @@
 
       /* 50mm 左右的视角。70° 会把人眼熟悉的内景拉成鱼眼盒子，一眼假 */
       /* 小房间（卫生间、阳台、过道）必须退得更远、镜头更广，否则只能拍到一面空墙 */
-      var cam = new T.PerspectiveCamera(D < 2.7 ? 64 : 55, 1, 0.05, 40);
+      var cam = new T.PerspectiveCamera(D < 2.7 ? 58 : 52, 1, 0.05, 40);
       cam.rotation.order = 'YXZ';
       /* 相机退到前墙外面：前墙是单面材质，从外面看不见，等于把房间剖开看 */
-      cam.position.set(W * 0.14, Math.min(1.38, H * 0.50), D2 + (D < 2.7 ? 1.10 : D * 0.24));
-      var yaw = D < 2.7 ? 0.13 : 0.24, pitch = D < 2.7 ? 0.028 : 0.012;
+      cam.position.set(W * 0.14, Math.min(1.45, H * 0.52), D2 + (D < 2.7 ? 1.14 : D * 0.26));
+      var yaw = D < 2.7 ? 0.13 : 0.24, pitch = D < 2.7 ? 0.030 : 0.020;
       /* 儿童房床左侧那条地面（放小帐篷的位置）在默认机位下正好被床沿切掉，
          镜头往左让半步，床和小帐篷都进画面，床尾右侧的衣柜仍在取景内 */
       if ((opt.room || '') === 'bedroom' && opt.rid === 'br3') {
@@ -529,8 +530,27 @@
         scene.add(gl);
       })();
 
-      /* 窗光外溢：贴着窗的一层亮雾，让窗「发光」而不是像一块板 */
-
+      /* 窗光外溢：贴着窗的一层亮雾，让窗「发光」而不是像一块板。
+         真实相机拍室内，窗一定过曝，亮光会糊到窗框和旁边的墙上（halation），
+         这层软白光就是这个晕开的光，也是「照片」和「渲染图」最直观的区别之一。 */
+      (function winBloom() {
+        var cv = document.createElement('canvas'); cv.width = cv.height = 256;
+        var g2 = cv.getContext('2d');
+        var rg = g2.createRadialGradient(128, 128, 6, 128, 128, 127);
+        rg.addColorStop(0, 'rgba(255,253,247,.60)');
+        rg.addColorStop(0.42, 'rgba(255,251,240,.30)');
+        rg.addColorStop(0.74, 'rgba(255,250,238,.09)');
+        rg.addColorStop(1, 'rgba(255,250,238,0)');
+        g2.fillStyle = rg; g2.fillRect(0, 0, 256, 256);
+        var bt = new T.CanvasTexture(cv);
+        if (T.sRGBEncoding !== undefined) bt.encoding = T.sRGBEncoding;
+        var bm = new T.Mesh(new T.PlaneGeometry(winW * 1.9, winH * 1.9),
+          new T.MeshBasicMaterial({ map: bt, transparent: true, opacity: 0.9,
+            depthWrite: false, blending: T.AdditiveBlending }));
+        bm.rotation.y = Math.PI / 2;
+        bm.position.set(-W2 + 0.075, winY, winZ);
+        scene.add(bm);
+      })();
 
 
       /* 窗光斑：真实照片里「窗框的影子落在地上」是太阳存在的确证。
@@ -615,8 +635,8 @@
       /* 深藏青的沙发在米色房间里本身就是「游戏道具」的颜色：真实客厅的布沙发
          多是灰米、燕麦这类低彩度色。座框和坐垫只差一点点明度，缝里才不会
          出现一条黑槽 */
-      F.sofa = fabMat('#b3ab9e', '#f4f0e8', 11, 3);
-      F.sofaC = fabMat('#c2baae', '#f8f4ec', 13, 2);
+      F.sofa = fabMat('#94897a', '#f4f0e8', 11, 3);
+      F.sofaC = fabMat('#a1968a', '#f8f4ec', 13, 2);
       F.pillow = fabMat('#e7e1d5', '#fffdf8', 17, 2);
       F.duvet = fabMat('#cfc7ba', '#fbf8f2', 23, 3);
       F.throwB = fabMat('#8b8172', '#f0ece4', 29, 2);
@@ -2006,9 +2026,17 @@
 
       /* 灯光 */
       /* 冷灰的环境光会把米色布艺染成灰褐：室内反弹光其实是暖的 */
-      var amb = new T.AmbientLight(0xc2b6a4, 0.05); scene.add(amb);
-      var hemi = new T.HemisphereLight(0xe9eff9, 0xbfae95, 0.16); scene.add(hemi);
+      var amb = new T.AmbientLight(0xc2b6a4, 0.024); scene.add(amb);
+      var hemi = new T.HemisphereLight(0xeaf0ff, 0xc9bca8, 0.20); scene.add(hemi);
       /* 窗光：从左窗斜射进房间，给出方向感和明暗过渡，并投软阴影 */
+      /* 环境贴图是整间房的「隐形大灯」：它比任何一盏灯都亮，把所有明暗都抹平。
+         压到 0.34 之后，窗光和吊灯才真的在决定画面。 */
+      scene.traverse(function (o) {
+        if (!o.isMesh) return;
+        var mmE = o.material;
+        if (!mmE || !mmE.isMeshStandardMaterial || mmE.envMapIntensity == null) return;
+        mmE.envMapIntensity = Math.min(mmE.envMapIntensity, 0.34);
+      });
       /* 小物件（书本、积木、摆件）默认吃满环境贴图会被洗成糖果色；
          只给小件压 envMapIntensity，墙地家具这些大面保持原样 */
       scene.traverse(function (o) {
@@ -2064,7 +2092,7 @@
       winLight.position.set(-W2 - 1.6, winY + 1.1, winZ + 0.7);
       winLight.target.position.set(1.0, 0.1, 0.35);
       winLight.castShadow = true;
-      winLight.shadow.mapSize.width = winLight.shadow.mapSize.height = 1024;
+      winLight.shadow.mapSize.width = winLight.shadow.mapSize.height = 2048;
       var sc = winLight.shadow.camera;
       sc.left = -3.2; sc.right = 3.2; sc.top = 3.0; sc.bottom = -2.4; sc.near = 0.5; sc.far = 12;
       sc.updateProjectionMatrix();
@@ -2072,6 +2100,14 @@
       winLight.shadow.normalBias = 0.02;
       winLight.shadow.radius = 3;
       scene.add(winLight.target); scene.add(winLight);
+
+      /* 补光：照片里被家具挡住的暗部不会是死黑——墙和地板会把窗光弹回来。
+         一盏不投影的大面光从上方偏前打进来，把暗部抬到能看见细节，
+         又不参与阴影，窗光投下的那道明确投影还在。 */
+      var fill = new T.DirectionalLight(0xfff3e2, 0.0);
+      fill.position.set(0.6, 7.0, D2 + 1.4);
+      fill.target.position.set(0, 0, -D2 * 0.45);
+      scene.add(fill.target); scene.add(fill);
 
       var lampLight = new T.PointLight(TEMPS[1], 0, 7.0, 2);
       /* 点光源阴影要渲六面深度图，手机上太贵；灯下暗部用贴花就够了，只留窗光一层实时阴影 */
@@ -2508,13 +2544,17 @@
           }
         });
         for (var i = 0; i < emissives.length; i++) emissives[i].color.setHex(c);
-        amb.intensity = on ? 0.058 : 0.09;
-        hemi.intensity = on ? 0.15 : 0.22;
-        winLight.intensity = on ? (RT.bright ? 0.62 : 0.56) : (RT.bright ? 1.18 : 1.02);
+        var TU = (typeof window !== 'undefined' && window.HMJ_TUNE) || {};
+        amb.intensity = TU.amb != null ? TU.amb : (on ? 0.012 : 0.03);
+        hemi.intensity = TU.hemi != null ? TU.hemi : (on ? 0.08 : 0.26);
+        /* 窗光是房间里唯一有方向的灯：压低环境光之后它必须顶上来，否则只剩一片灰 */
+        winLight.intensity = TU.win != null ? TU.win : (on ? 1.35 : 1.58);
+        /* 关灯时天光靠半球光把天花板托住（只有它照得亮朝下的面），补光让暗部不发死 */
+        fill.intensity = TU.fill != null ? TU.fill : (on ? 0.78 : 0.55);
         /* 效果页是一整间有墙有地的房：无全局光照的点光源会把天花板和远墙洗成一片白，
            压到 0.52 之后，墙面、天花的明暗层次和家具的固有色才回得来。
            详情页是一盏灯的空房间，本来就压得住，保持原值不动。 */
-        var RS = opt.room ? 0.58 : 1;
+        var RS = TU.rs != null ? TU.rs : (opt.room ? 0.48 : 1);
         wantInt = on ? (INTS[pos] || 1.55) * LSC * RS : 0;
         wantPool = on ? (opt.room ? 0.20 : 0.30) : 0;
         if (instant) { curInt = wantInt; curPool = wantPool; }
