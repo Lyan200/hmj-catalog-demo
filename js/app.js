@@ -1091,7 +1091,11 @@
       '<pattern id="pwood" width="9" height="2.6" patternUnits="userSpaceOnUse">' +
       '<line class="pk" x1="0" y1="1.3" x2="9" y2="1.3"/><line class="pk" x1="4.5" y1="0" x2="4.5" y2="1.3"/></pattern>' +
       '<pattern id="ptile" width="3.4" height="3.4" patternUnits="userSpaceOnUse">' +
-      '<rect class="pk2" x="0" y="0" width="3.4" height="3.4" fill="none"/></pattern>';
+      '<rect class="pk2" x="0" y="0" width="3.4" height="3.4" fill="none"/></pattern>' +
+      '<linearGradient id="scrim" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#071018" stop-opacity="0"/>' +
+      '<stop offset=".6" stop-color="#071018" stop-opacity=".12"/>' +
+      '<stop offset="1" stop-color="#071018" stop-opacity=".5"/></linearGradient>';
     plan.rooms.forEach(function (r) {
       var rad = Math.max(9, Math.min(r.w, r.h) * 0.62);
       s += '<radialGradient id="g_' + plan.id + '_' + r.id + '" gradientUnits="userSpaceOnUse" cx="' +
@@ -1107,24 +1111,37 @@
     plan.rooms.forEach(function (r) {
       var pid = st.rooms[r.id], p = pid && MAP[pid];
       var lit = !!(p && night);
-      s += '<g class="rm' + (p ? ' has' : '') + '"' + (opts.interactive ? ' data-act="planroom" data-room="' + r.id + '"' : '') + '>';
+      var ph = !!(p && realPic(p));
+      s += '<g class="rm' + (p ? ' has' : '') + (ph ? ' ph' : '') + '"' + (opts.interactive ? ' data-act="planroom" data-room="' + r.id + '"' : '') + '>';
       s += '<rect class="fr' + (r.tile ? ' tile' : '') + '" x="' + (r.x + 0.9) + '" y="' + (r.y + 0.9) + '" width="' +
         (r.w - 1.8) + '" height="' + (r.h - 1.8) + '" rx="1"/>';
       s += '<rect class="fx" x="' + (r.x + 0.9) + '" y="' + (r.y + 0.9) + '" width="' + (r.w - 1.8) + '" height="' +
         (r.h - 1.8) + '" rx="1" fill="url(#' + (r.tile ? 'ptile' : 'pwood') + ')"/>';
-      if (lit) {
+      if (lit && !ph) {
         s += '<rect class="fgl" x="' + (r.x + 0.9) + '" y="' + (r.y + 0.9) + '" width="' + (r.w - 1.8) + '" height="' +
           (r.h - 1.8) + '" fill="url(#g_' + plan.id + '_' + r.id + ')" opacity="' + ((r.dim || 1) * 0.95).toFixed(2) + '"/>';
       }
       if (p) {
-        var cx = r.x + r.w / 2, cy = r.y + r.h / 2 - (r.h > 30 ? 1.4 : 0.4);
-        var sz = Math.min(12.5, r.w * 0.4, r.h * 0.4);
-        s += '<rect class="lcard" x="' + (cx - sz / 2) + '" y="' + (cy - sz / 2) + '" width="' + sz + '" height="' +
-          sz + '" rx="' + (sz * 0.22) + '" filter="url(#fsh)"/>';
-        if (realPic(p)) {
-          s += '<image href="' + th(p.thumb) + '" x="' + (cx - sz / 2 + 0.9) + '" y="' + (cy - sz / 2 + 0.9) + '" width="' +
-            (sz - 1.8) + '" height="' + (sz - 1.8) + '" preserveAspectRatio="xMidYMid meet"/>';
+        var ix = r.x + 0.9, iy = r.y + 0.9, iw = r.w - 1.8, ih = r.h - 1.8;
+        var irx = Math.min(1.6, Math.max(0.8, ih * 0.16));
+        if (ph) {
+          /* 选了灯就把实拍铺满整间房：中间一小块白卡太像图标，铺满才像真的配了这盏灯 */
+          var cid = 'rc_' + plan.id + '_' + r.id;
+          s += '<clipPath id="' + cid + '"><rect x="' + ix + '" y="' + iy + '" width="' + iw + '" height="' + ih +
+            '" rx="' + irx + '"/></clipPath>';
+          s += '<image clip-path="url(#' + cid + ')" href="' + th(p.thumb) + '" x="' + ix + '" y="' + iy +
+            '" width="' + iw + '" height="' + ih + '" preserveAspectRatio="xMidYMid slice"/>';
+          if (lit) {
+            s += '<rect class="fgl" x="' + ix + '" y="' + iy + '" width="' + iw + '" height="' + ih +
+              '" fill="url(#g_' + plan.id + '_' + r.id + ')" opacity="' + ((r.dim || 1) * 0.34).toFixed(2) + '"/>';
+          }
+          s += '<rect x="' + ix + '" y="' + iy + '" width="' + iw + '" height="' + ih + '" fill="url(#scrim)"/>';
+          s += '<rect class="frs" x="' + ix + '" y="' + iy + '" width="' + iw + '" height="' + ih + '" rx="' + irx + '"/>';
         } else {
+          var cx = r.x + r.w / 2, cy = r.y + r.h / 2 - (r.h > 30 ? 1.4 : 0.4);
+          var sz = Math.min(12.5, r.w * 0.4, r.h * 0.4);
+          s += '<rect class="lcard" x="' + (cx - sz / 2) + '" y="' + (cy - sz / 2) + '" width="' + sz + '" height="' +
+            sz + '" rx="' + (sz * 0.22) + '" filter="url(#fsh)"/>';
           s += '<text class="lchk" x="' + cx + '" y="' + (cy + sz * 0.16) + '" text-anchor="middle" font-size="' + (sz * 0.44) + '">✓</text>';
         }
       } else {

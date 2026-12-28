@@ -363,6 +363,10 @@ button.kchip{font:inherit;border:1px solid #dfe6ef}
 .fp.night .ra{fill:#c7d5e4;stroke:#101a26;stroke-width:.45;paint-order:stroke}
 .fp .lcard{fill:#fff}
 .fp .lchk{fill:#1f3a5f;font-weight:700}
+.fp .frs{fill:none;stroke:#fff;stroke-width:.55}
+.fp.night .frs{stroke:#3a4a5c}
+.fp .rm.ph .rn{fill:#fff;stroke:rgba(6,14,22,.5);stroke-width:.55;paint-order:stroke}
+.fp .rm.ph .ra{fill:#e9f0f8;stroke:rgba(6,14,22,.42);stroke-width:.42;paint-order:stroke}
 .fp .lm{font-size:2.4px;fill:#8a93a0;font-weight:500}
 .fp.night .lm{fill:#dfe8f2;stroke:#101a26;stroke-width:.4;paint-order:stroke}
 .fp .addc{fill:rgba(47,95,143,.07);stroke:#9fb0c2;stroke-width:.5;stroke-dasharray:1.2 1.1}
