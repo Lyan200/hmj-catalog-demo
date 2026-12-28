@@ -1203,7 +1203,7 @@
     html += '<div class="fpwrap">' + fpSVG(plan, { interactive: true }) +
       '<span class="fphint">' + (st.night ? '夜间光效示意 · 点任何一间挑灯' : '白天模式 · 点任何一间挑灯') + '</span></div>';
     html += '<button class="genbtn' + (n ? ' on' : '') + '" data-act="gen3d">' +
-      '<i>◈</i><span><b>生成 3D 效果</b><em>' +
+      '<i>◈</i><span><b>生成实景效果</b><em>' +
       (n ? '把配好的 ' + n + ' 盏灯装进真实房间，选房间进去看开灯后的样子'
          : '先配灯，再看每间屋子开灯后的样子') +
       '</em></span><u>生成 ›</u></button>';
@@ -1250,7 +1250,7 @@
     GEN.plan = plan.id; GEN.room = r.id;
     var p = st.rooms[r.id] && MAP[st.rooms[r.id]];
     var idx = plan.rooms.indexOf(r);
-    var html = hd(plan.name + ' · 3D 效果', plan.rooms.length + ' 间', true);
+    var html = hd(plan.name + ' · 实景效果', plan.rooms.length + ' 间', true);
     html += '<div class="genchips">';
     plan.rooms.forEach(function (rr) {
       var has = !!(st.rooms[rr.id] && MAP[st.rooms[rr.id]]);
@@ -1259,8 +1259,7 @@
     });
     html += '</div>';
     html += '<div class="gwrap" id="gwrap" data-on="1" data-t="' + (st.temp || 0) + '">' +
-      '<div class="r3d' + (p ? '' : ' bare') + '" id="gen3d">' +
-      '<span class="ghint">按住拖动换视角</span>' +
+      '<div class="rph' + (p ? '' : ' bare') + '" id="gen3d">' +
       '<span class="gtag">' + esc(r.name) + ' · ' + r.area + '㎡' + (p ? '' : ' · 空房') + '</span>' +
       '<button class="garrow l" data-act="genprev"' + (idx > 0 ? '' : ' disabled') + ' aria-label="上一间">‹</button>' +
       '<button class="garrow r" data-act="gennext"' + (idx < plan.rooms.length - 1 ? '' : ' disabled') + ' aria-label="下一间">›</button>' +
@@ -1277,11 +1276,170 @@
       html += '<div class="gnone"><b>这间还没配灯</b><span>先给它选一盏，再回来看开灯后的样子。</span>' +
         '<button class="btn main" data-act="genpickthis">去配这间</button></div>';
     }
-    html += '<div class="gtip">房间按房型生成三维示意：尺寸、地面、陈设都按这间房的常见做法摆，光效以实物为准。' +
-      '按住画面拖动可以换角度。</div></div>';
+    html += '<div class="gtip">房间是实拍效果图：尺寸、地面、陈设按这间房的常见做法摆，灯具按吊装位置合成上去；' +
+      '实际光效和尺寸以实物为准。</div></div>';
     app.innerHTML = html;
-    startGen3D(r, p, st);
+    startGenPhoto(r, p, st);
   }
+  /* ==================================================================
+     实拍房间：AI 生成的房间照片打底，把选中的灯按吊装位置叠上去。
+     之前这里用 three.js 现搭房间，客户说「像游戏里的房间」，
+     照片观感更接近售楼处实拍；照片加载失败再退回 3D。
+     锚点 = [灯具中心 x, 中心 y, 灯具宽度]，都是占画幅的比例；null 表示
+     这张照片画面里没有能挂灯的天花，只叠光晕不放灯具。
+     ================================================================== */
+  var PHTYPE = { living: 1, bedroom: 1, kid: 1, kitchen: 1, bath: 1, dining: 1, hall: 1, study: 1, balcony: 1 };
+  var PHANCH = {
+    living:  { day: [0.470, 0.150, 0.42], night: [0.475, 0.090, 0.20] },
+    bedroom: { day: null,                  night: [0.480, 0.098, 0.19] },
+    kid:     { day: null,                  night: [0.520, 0.085, 0.19] },
+    kitchen: { day: null,                  night: [0.300, 0.090, 0.24] },
+    bath:    { day: [0.420, 0.070, 0.22], night: [0.330, 0.100, 0.24] },
+    dining:  { day: [0.620, 0.270, 0.16], night: [0.560, 0.240, 0.16] },
+    hall:    { day: null,                  night: [0.310, 0.085, 0.20] },
+    study:   { day: null,                  night: [0.545, 0.140, 0.18] },
+    balcony: { day: null,                  night: [0.545, 0.120, 0.18] }
+  };
+  var TEMPRGB = [[255, 178, 87], [255, 217, 168], [230, 241, 255]];
+  var PHV = 1;                       /* 照片版本号，换图时升一下冲缓存 */
+  function phType(r) {
+    if (!r) return 'living';
+    if (r.t === 'bedroom' && /儿童/.test(r.name || '')) return 'kid';
+    return PHTYPE[r.t] ? r.t : 'living';
+  }
+  function phURL(t, night) { return 'img/rooms/' + t + '-' + (night ? 'night' : 'day') + '.jpg?v=' + PHV; }
+  function phLoad(src) {
+    return new Promise(function (res, rej) {
+      var im = new Image();
+      im.onload = function () { res(im); };
+      im.onerror = rej;
+      im.src = src;
+    });
+  }
+  /* 柔性椭圆遮罩：产品图是白底的，直接贴会是一块白方块；
+     羽化之后融进白天花板，看不出接缝 */
+  function phFeather(ctx, im, cx, cy, w) {
+    var h = w * (im.height / im.width);
+    var oc = document.createElement('canvas');
+    oc.width = Math.max(4, Math.round(w * 1.24));
+    oc.height = Math.max(4, Math.round(h * 1.24));
+    var g = oc.getContext('2d');
+    g.drawImage(im, (oc.width - w) / 2, (oc.height - h) / 2, w, h);
+    g.globalCompositeOperation = 'destination-in';
+    var mx = Math.max(oc.width, oc.height) / 2;
+    var rg = g.createRadialGradient(oc.width / 2, oc.height / 2, mx * 0.46, oc.width / 2, oc.height / 2, mx);
+    rg.addColorStop(0, 'rgba(0,0,0,1)');
+    rg.addColorStop(0.66, 'rgba(0,0,0,.96)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, oc.width, oc.height);
+    ctx.drawImage(oc, cx - oc.width / 2, cy - oc.height / 2);
+  }
+  /* 角标小图：产品图本身是「灯装在房间里」的实拍照，直接贴到天花板上
+     会像墙上开了个窗；改成右上角一枚圆角小卡，标明这间配的是哪盏灯 */
+  function phSticker(ctx, im, x, y, w, dpr) {
+    var h = Math.min(w * (im.height / im.width), w * 0.86);
+    var r = Math.round(9 * dpr);
+    function rr() {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 8 * dpr; ctx.shadowOffsetY = 2 * dpr;
+    rr(); ctx.fillStyle = 'rgba(255,255,255,.94)'; ctx.fill();
+    ctx.restore();
+    ctx.save(); rr(); ctx.clip();
+    ctx.fillStyle = '#fff'; ctx.fillRect(x, y, w, h);
+    var pad = 4 * dpr;
+    var iw = w - pad * 2, ih = h - pad * 2;
+    var s = Math.min(iw / im.width, ih / im.height);
+    ctx.drawImage(im, x + (w - im.width * s) / 2, y + (h - im.height * s) / 2, im.width * s, im.height * s);
+    ctx.restore();
+  }
+  function phRender(host, st) {
+    var cv = host.querySelector('canvas'), ctx = cv && cv.getContext('2d');
+    if (!ctx) return;
+    var o = host._ph; if (!o) return;
+    var W = cv.width, H = cv.height, dpr = o.dpr;
+    ctx.clearRect(0, 0, W, H);
+    if (o.photo) {                            /* 照片按封面方式铺满 */
+      var iw = o.photo.width, ih = o.photo.height;
+      var s = Math.max(W / iw, H / ih), dw = iw * s, dh = ih * s;
+      ctx.drawImage(o.photo, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    }
+    var night = o.night, on = o.on, rgb = TEMPRGB[o.temp] || TEMPRGB[0];
+    /* 关灯：照片压暗去色，模拟屋里没开灯的样子 */
+    if (!on) {
+      ctx.fillStyle = 'rgba(14,18,26,.52)'; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'saturation';
+      ctx.fillStyle = 'rgba(128,128,128,.45)'; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    var a = (PHANCH[phType(o.r)] || {})[night ? 'night' : 'day'];
+    if (a && on) {                            /* 灯亮：吊装位置上一团暖光晕 */
+      var cx = a[0] * W, cy = a[1] * H, lw = a[2] * W;
+      var gr = lw * (night ? 2.2 : 1.7);
+      var rg2 = ctx.createRadialGradient(cx, cy, lw * 0.10, cx, cy, gr);
+      var al = night ? 0.30 : 0.18;
+      rg2.addColorStop(0, 'rgba(' + rgb.join(',') + ',' + al + ')');
+      rg2.addColorStop(0.45, 'rgba(' + rgb.join(',') + ',' + (al * 0.38).toFixed(3) + ')');
+      rg2.addColorStop(1, 'rgba(' + rgb.join(',') + ',0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = rg2; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+    } else if (on) {                          /* 这张照片里没有天花：只在画面顶部落一层柔光 */
+      var tg = ctx.createLinearGradient(0, 0, 0, H * 0.40);
+      tg.addColorStop(0, 'rgba(' + rgb.join(',') + ',' + (night ? 0.14 : 0.09) + ')');
+      tg.addColorStop(1, 'rgba(' + rgb.join(',') + ',0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = tg; ctx.fillRect(0, 0, W, H * 0.40);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    /* 这间配的是哪盏灯：右上角一枚圆角小卡 */
+    if (o.prod) {
+      var sw = W * 0.19;
+      phSticker(ctx, o.prod, W - sw - W * 0.028, H * 0.030, sw, dpr);
+    }
+  }
+  function phSet(host, on, temp) {
+    var o = host._ph; if (!o) return;
+    o.on = on !== false; o.temp = temp || 0;
+    phRender(host, o);
+  }
+  function startGenPhoto(r, p, st) {
+    var host = document.getElementById('gen3d');
+    if (!host) return;
+    var night = st.night == null ? 1 : (st.night ? 1 : 0);
+    var opt = { r: r, night: !!night, on: true, temp: st.temp || 0, dpr: Math.min(2, window.devicePixelRatio || 1) };
+    var w = host.clientWidth || 380, h = host.clientHeight || 300;
+    /* 只换画布，别把左右翻页按钮和房间标签一起冲掉 */
+    host.querySelectorAll('canvas,.phwait').forEach(function (n) { n.parentNode.removeChild(n); });
+    var cv = document.createElement('canvas');
+    cv.width = Math.round(w * opt.dpr); cv.height = Math.round(h * opt.dpr);
+    cv.style.width = '100%'; cv.style.height = '100%';
+    host.appendChild(cv);
+    var wt = document.createElement('span'); wt.className = 'phwait'; wt.textContent = '正在调取实拍房间…';
+    host.appendChild(wt);
+    var jobs = [phLoad(phURL(phType(r), !!night))];
+    if (p && realPic(p)) jobs.push(phLoad(th(p.thumb)));
+    Promise.all(jobs).then(function (imgs) {
+      if (!document.body.contains(host)) return;
+      opt.photo = imgs[0]; opt.prod = imgs[1] || null;
+      host._ph = opt;
+      var wt = host.querySelector('.phwait'); if (wt) wt.parentNode.removeChild(wt);
+      phRender(host, opt);
+      window.HMJPhoto = window.HMJPhoto || {};
+      window.HMJPhoto.setState = function (on, temp) { if (document.body.contains(host)) phSet(host, on, temp); };
+      window.HMJPhoto.host = host;
+    }).catch(function () {
+      if (document.body.contains(host)) startGen3D(r, p, st);
+    });
+  }
+
   function startGen3D(r, p, st) {
     var host = document.getElementById('gen3d');
     if (!host) return;
@@ -1777,6 +1935,7 @@
       el.classList.toggle('on', gon);
       el.textContent = gon ? '关灯' : '开灯';
       if (window.HMJRoom) HMJRoom.setState(gon, parseInt(gw.getAttribute('data-t'), 10) || 0);
+      if (window.HMJPhoto && HMJPhoto.setState) HMJPhoto.setState(gon, parseInt(gw.getAttribute('data-t'), 10) || 0);
       return;
     }
     if (act === 'gentemp') {
@@ -1787,6 +1946,7 @@
       var gsw = gw2.querySelector('.gsw'); if (gsw) { gsw.classList.add('on'); gsw.textContent = '关灯'; }
       planState(GEN.plan).temp = gt; savePlan();
       if (window.HMJRoom) HMJRoom.setState(true, gt);
+      if (window.HMJPhoto && HMJPhoto.setState) HMJPhoto.setState(true, gt);
       return;
     }
     if (act === 'sheetclose') { closeSheet(); return; }
