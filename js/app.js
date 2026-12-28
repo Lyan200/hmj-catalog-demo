@@ -1300,7 +1300,12 @@
     study:   { day: null,                  night: [0.545, 0.140, 0.18] },
     balcony: { day: null,                  night: [0.545, 0.120, 0.18] }
   };
-  var TEMPRGB = [[255, 178, 87], [255, 217, 168], [230, 241, 255]];
+  /* 三档色温：光晕色 + 全画面染色（只画光晕时三档几乎看不出差别，
+     客户说的就是这个问题：照片本身亮度高，一团低透明度的光盖不住底色，
+     所以要像调白平衡一样给整幅画面压一层乘法色偏） */
+  var TEMPRGB = [[255, 176, 86], [255, 226, 188], [200, 230, 255]];
+  var TEMPMUL = [[255, 228, 194], [254, 249, 243], [194, 223, 255]];
+  var TEMPA = [0.70, 0.26, 0.62];
   var PHV = 1;                       /* 照片版本号，换图时升一下冲缓存 */
   function phType(r) {
     if (!r) return 'living';
@@ -1380,6 +1385,14 @@
       ctx.globalCompositeOperation = 'source-over';
     }
     var a = (PHANCH[phType(o.r)] || {})[night ? 'night' : 'day'];
+    if (on) {                                  /* 灯亮：先给整幅画面压一层色温 */
+      var mul = TEMPMUL[o.temp] || TEMPMUL[0];
+      var ma = (TEMPA[o.temp] == null ? TEMPA[0] : TEMPA[o.temp]) + (night ? 0.08 : 0);
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = 'rgba(' + mul.join(',') + ',' + Math.min(0.9, ma).toFixed(2) + ')';
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+    }
     if (a && on) {                            /* 灯亮：吊装位置上一团暖光晕 */
       var cx = a[0] * W, cy = a[1] * H, lw = a[2] * W;
       var gr = lw * (night ? 2.2 : 1.7);
