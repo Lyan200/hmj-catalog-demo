@@ -615,8 +615,8 @@
       /* 深藏青的沙发在米色房间里本身就是「游戏道具」的颜色：真实客厅的布沙发
          多是灰米、燕麦这类低彩度色。座框和坐垫只差一点点明度，缝里才不会
          出现一条黑槽 */
-      F.sofa = fabMat('#9b958b', '#f2eee6', 11, 3);
-      F.sofaC = fabMat('#a69f95', '#f7f3eb', 13, 2);
+      F.sofa = fabMat('#b3ab9e', '#f4f0e8', 11, 3);
+      F.sofaC = fabMat('#c2baae', '#f8f4ec', 13, 2);
       F.pillow = fabMat('#e7e1d5', '#fffdf8', 17, 2);
       F.duvet = fabMat('#cfc7ba', '#fbf8f2', 23, 3);
       F.throwB = fabMat('#8b8172', '#f0ece4', 29, 2);
@@ -659,28 +659,28 @@
            坐垫只比框高出一个软包的厚度，缝是发丝级的。
            所以这里全部改成同一材质的连续体块，块与块互相插进去一点。 */
         var legH = 0.085, seatTop = 0.42, armW = 0.22, backD = 0.24;
-        var base = rbox(sw, seatTop - legH, dep, 0.08, F.sofa);
+        var base = rbox(sw, seatTop - legH, dep, 0.042, F.sofa);
         base.position.set(0, (legH + seatTop) / 2, 0); g.add(base);
         var backH = 0.84 - legH;
-        var back = rbox(sw, backH, backD, 0.08, F.sofa);
+        var back = rbox(sw, backH, backD, 0.045, F.sofa);
         back.position.set(0, legH + backH / 2, -dep / 2 + backD / 2); g.add(back);
         [-1, 1].forEach(function (s) {
           var armH = 0.66 - legH;
-          var arm = rbox(armW, armH, dep - 0.03, 0.09, F.sofa);
+          var arm = rbox(armW, armH, dep - 0.03, 0.058, F.sofa);
           arm.position.set(s * (sw / 2 - armW / 2), legH + armH / 2, 0.012); g.add(arm);
         });
         var innerW = sw - armW * 2, cw = innerW / 3, seatD = dep - backD - 0.06;
         for (var i = 0; i < 3; i++) {
           var cxx = -innerW / 2 + cw * (i + 0.5);
           /* 坐垫：宽度几乎顶满，只留 4mm 的发丝缝；高度就是一块软包 */
-          var cu = rbox(cw - 0.004, 0.175, seatD, 0.082, F.sofaC);
+          var cu = rbox(cw - 0.006, 0.185, seatD, 0.030, F.sofaC);
           cu.position.set(cxx, seatTop + 0.088, dep / 2 - seatD / 2 - 0.01);
           cu.rotation.z = (i - 1) * 0.004;
           g.add(cu);
           /* 靠垫：靠着靠背立起来，比靠背板高一点点才像软的 */
-          var bk = rbox(cw - 0.004, 0.33, 0.22, 0.088, F.sofaC);
+          var bk = rbox(cw - 0.006, 0.305, 0.215, 0.034, F.sofaC);
           bk.position.set(cxx, seatTop + 0.175 + 0.135, -dep / 2 + backD + 0.10);
-          bk.rotation.x = -0.10;
+          bk.rotation.x = -0.13;
           bk.rotation.z = (i - 1) * 0.006;
           g.add(bk);
         }
@@ -688,19 +688,18 @@
         var pipe = rbox(sw - armW * 2 + 0.02, 0.030, 0.030, 0.014, F.sofaC);
         pipe.position.set(0, seatTop + 0.004, dep / 2 - 0.028); g.add(pipe);
         /* 两只抱枕，一只燕麦、一只浅灰绿，都靠在扶手上 */
-        var p1 = rbox(0.40, 0.36, 0.17, 0.080, F.pillow);
+        var p1 = rbox(0.40, 0.36, 0.16, 0.060, F.pillow);
         p1.position.set(-sw / 2 + 0.44, seatTop + 0.175 + 0.120, -dep / 2 + 0.42);
         p1.rotation.set(-0.34, 0.22, 0.06); g.add(p1);
-        var p2 = rbox(0.38, 0.34, 0.16, 0.078, F.throwB);
+        var p2 = rbox(0.38, 0.34, 0.15, 0.058, F.throwB);
         p2.position.set(sw / 2 - 0.46, seatTop + 0.175 + 0.110, -dep / 2 + 0.44);
         p2.rotation.set(-0.32, -0.24, -0.05); g.add(p2);
         /* 靠右坐垫上搭一条针织毯，从坐沿垂下来一截 */
-        var tk1 = rbox(0.48, 0.040, 0.56, 0.019, F.knit);
-        tk1.position.set(sw / 2 - 0.36, seatTop + 0.180, 0.10); tk1.rotation.set(0.010, 0.04, 0.014); g.add(tk1);
-        var tk2 = rbox(0.48, 0.27, 0.036, 0.017, F.knit);
-        tk2.position.set(sw / 2 - 0.36, seatTop - 0.09, dep / 2 + 0.012); tk2.rotation.set(0.08, 0, 0.010); g.add(tk2);
-        var tk3 = rbox(0.46, 0.045, 0.048, 0.020, F.knit);
-        tk3.position.set(sw / 2 - 0.36, legH + 0.155, dep / 2 + 0.002); tk3.rotation.x = -0.14; g.add(tk3);
+        /* 折好搭在右坐垫上的毯子：两层叠起来、边角压下去一点，比垂下来的布片可信 */
+        var tk1 = rbox(0.46, 0.055, 0.42, 0.022, F.knit);
+        tk1.position.set(sw / 2 - 0.38, seatTop + 0.205, 0.03); tk1.rotation.set(0.012, 0.05, 0.010); g.add(tk1);
+        var tk2 = rbox(0.44, 0.040, 0.30, 0.018, F.knit);
+        tk2.position.set(sw / 2 - 0.37, seatTop + 0.250, -0.01); tk2.rotation.set(0.018, -0.03, -0.012); g.add(tk2);
         /* 四只矮木脚：只露一小截，沙发才是「坐在地上」而不是架高的 */
         [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (p) {
           var lg = new T.Mesh(new T.CylinderGeometry(0.017, 0.024, legH, 12), F.wood);
@@ -1551,6 +1550,8 @@
         /* 白柜 + 白瓷砖墙 + 白地砖，三样白叠在一起就成了一块石膏。
            地柜改浅橡木、台面改浅石英，厨房立刻有了「材质」。 */
         var cabMat = new T.MeshStandardMaterial({ color: 0xc9b392, roughness: 0.52, metalness: 0.02, envMapIntensity: 0.42 });
+        /* 柜门缝不是一条黑洞：真柜子的缝里还有侧板的反射，纯黑会一眼读出「模型」 */
+        var gapMat = new T.MeshStandardMaterial({ color: 0x6d6357, roughness: 0.85, metalness: 0 });
         var topMat = new T.MeshStandardMaterial({ color: 0xeceae3, roughness: 0.24, metalness: 0.03, envMapIntensity: 0.6 });
         /* 台面和水槽的位置先算出来：台面要开孔、地柜要给盆体让出空腔 */
         var ctY = 0.882, ctT = 0.9045;
@@ -1579,13 +1580,13 @@
         bx(cw, 0.68, 0.34, cx0, 1.86, -D2 + 0.18, cabMat);              /* 上柜 */
         /* 地柜门缝 + 拉手：一排柜门就是一条条竖线，没有它就是一整块板 */
         for (var ci = 1; ci < 4; ci++) {
-          bx(0.008, 0.72, 0.012, cx0 - cw / 2 + cw * ci / 4, 0.46, -D2 + 0.604, F.dark);
+          bx(0.005, 0.72, 0.010, cx0 - cw / 2 + cw * ci / 4, 0.46, -D2 + 0.604, gapMat);
           bx(0.16, 0.014, 0.020, cx0 - cw / 2 + cw * (ci - 0.5) / 4, 0.72, -D2 + 0.610, metalMat);
         }
         /* 冰箱：不锈钢、上下两扇门、竖把手，和旁边的木色橱柜分开 */
         var steel = new T.MeshStandardMaterial({ color: 0xd7dade, roughness: 0.26, metalness: 0.5, envMapIntensity: 0.75 });
         bx(0.66, 1.82, 0.70, W2 - 0.40, 0.93, 0.30, steel);
-        bx(0.008, 1.80, 0.012, W2 - 0.732, 1.34, 0.30, F.dark);
+        bx(0.005, 1.80, 0.010, W2 - 0.732, 1.34, 0.30, gapMat);
         bx(0.012, 0.58, 0.020, W2 - 0.738, 1.63, 0.26, metalMat);
         bx(0.012, 0.58, 0.020, W2 - 0.738, 0.92, 0.26, metalMat);
         /* 挡水墙砖：台面与上柜之间那一条，是厨房照片里最典型的细节 */
@@ -1595,7 +1596,7 @@
         bx(cw, 0.012, 0.02, cx0, 0.915, -D2 + 0.02, metalMat);   /* 挡水边 */
         /* 上柜三扇门：门缝 + 竖把手，一块整板看着像吊着的封边板 */
         for (var ui = 1; ui < 3; ui++) {
-          bx(0.008, 0.66, 0.012, cx0 - cw / 2 + cw * ui / 3, 1.86, -D2 + 0.354, F.dark);
+          bx(0.005, 0.66, 0.010, cx0 - cw / 2 + cw * ui / 3, 1.86, -D2 + 0.354, gapMat);
         }
         [-W2 + cw * 0.17, -W2 + cw * 0.50, -W2 + cw * 0.83].forEach(function (hx) {
           cy(0.007, 0.007, 0.13, hx, 1.58, -D2 + 0.362, metalMat, 8);
@@ -2004,8 +2005,9 @@
       }
 
       /* 灯光 */
-      var amb = new T.AmbientLight(0xa9b8cf, 0.05); scene.add(amb);
-      var hemi = new T.HemisphereLight(0xdfe8f6, 0xb4aea2, 0.16); scene.add(hemi);
+      /* 冷灰的环境光会把米色布艺染成灰褐：室内反弹光其实是暖的 */
+      var amb = new T.AmbientLight(0xc2b6a4, 0.05); scene.add(amb);
+      var hemi = new T.HemisphereLight(0xe9eff9, 0xbfae95, 0.16); scene.add(hemi);
       /* 窗光：从左窗斜射进房间，给出方向感和明暗过渡，并投软阴影 */
       /* 小物件（书本、积木、摆件）默认吃满环境贴图会被洗成糖果色；
          只给小件压 envMapIntensity，墙地家具这些大面保持原样 */
@@ -2506,13 +2508,13 @@
           }
         });
         for (var i = 0; i < emissives.length; i++) emissives[i].color.setHex(c);
-        amb.intensity = on ? 0.04 : 0.07;
-        hemi.intensity = on ? 0.12 : 0.20;
+        amb.intensity = on ? 0.058 : 0.09;
+        hemi.intensity = on ? 0.15 : 0.22;
         winLight.intensity = on ? (RT.bright ? 0.62 : 0.56) : (RT.bright ? 1.18 : 1.02);
         /* 效果页是一整间有墙有地的房：无全局光照的点光源会把天花板和远墙洗成一片白，
            压到 0.52 之后，墙面、天花的明暗层次和家具的固有色才回得来。
            详情页是一盏灯的空房间，本来就压得住，保持原值不动。 */
-        var RS = opt.room ? 0.52 : 1;
+        var RS = opt.room ? 0.58 : 1;
         wantInt = on ? (INTS[pos] || 1.55) * LSC * RS : 0;
         wantPool = on ? (opt.room ? 0.20 : 0.30) : 0;
         if (instant) { curInt = wantInt; curPool = wantPool; }
