@@ -236,6 +236,9 @@
     fg.addColorStop(0, 'rgba(232,228,214,0)');
     fg.addColorStop(1, 'rgba(226,220,206,.55)');
     g.fillStyle = fg; g.fillRect(0, 300, S, S - 300);
+    /* 照片里的窗永远是过曝的：外面亮得发白、轮廓发虚。之前窗外画得太清楚，
+       隔着窗框看像贴了一张插画，房间里其他东西也跟着「画」起来了。 */
+    g.fillStyle = 'rgba(249,247,242,.40)'; g.fillRect(0, 0, S, 300);
     var tex = new T.CanvasTexture(c);
     if ('sRGBEncoding' in T) tex.encoding = T.sRGBEncoding;
     tex.anisotropy = 4;
@@ -609,8 +612,11 @@
         return new T.MeshStandardMaterial({ map: tx, bumpMap: tx, bumpScale: 0.0035,
           roughness: 0.99, metalness: 0, envMapIntensity: 0.12 });
       }
-      F.sofa = fabMat('#5a6473', '#e8ecf2', 11, 3);
-      F.sofaC = fabMat('#6a7480', '#f2f5f8', 13, 2);
+      /* 深藏青的沙发在米色房间里本身就是「游戏道具」的颜色：真实客厅的布沙发
+         多是灰米、燕麦这类低彩度色。座框和坐垫只差一点点明度，缝里才不会
+         出现一条黑槽 */
+      F.sofa = fabMat('#9b958b', '#f2eee6', 11, 3);
+      F.sofaC = fabMat('#a69f95', '#f7f3eb', 13, 2);
       F.pillow = fabMat('#e7e1d5', '#fffdf8', 17, 2);
       F.duvet = fabMat('#cfc7ba', '#fbf8f2', 23, 3);
       F.throwB = fabMat('#8b8172', '#f0ece4', 29, 2);
@@ -646,51 +652,59 @@
         return m;
       }
       function sofa(x, z, ry, sw) {
-        sw = sw || 2.05;
-        var dep = 0.92, g = new T.Group();
-        /* 坐垫压到座框上、靠垫坐在坐垫上、扶手比靠背低一截：
-           三块板子各自悬空、缝又宽，是上一版「一看就是模型」的根子 */
-        var base = rbox(sw, 0.20, dep, 0.04, F.sofa); base.position.y = 0.25; g.add(base);
-        var back = rbox(sw, 0.66, 0.18, 0.06, F.sofa);
-        back.position.set(0, 0.60, -dep / 2 + 0.09); back.rotation.x = 0.05; g.add(back);
+        sw = sw || 2.10;
+        var dep = 0.94, g = new T.Group();
+        /* 上一版是「三块板子各悬一点」：座框、坐垫、扶手之间有又宽又黑的缝，
+           一眼就是模型。真实布沙发是一整块软包——座框、扶手、靠背首尾相接，
+           坐垫只比框高出一个软包的厚度，缝是发丝级的。
+           所以这里全部改成同一材质的连续体块，块与块互相插进去一点。 */
+        var legH = 0.085, seatTop = 0.42, armW = 0.22, backD = 0.24;
+        var base = rbox(sw, seatTop - legH, dep, 0.08, F.sofa);
+        base.position.set(0, (legH + seatTop) / 2, 0); g.add(base);
+        var backH = 0.84 - legH;
+        var back = rbox(sw, backH, backD, 0.08, F.sofa);
+        back.position.set(0, legH + backH / 2, -dep / 2 + backD / 2); g.add(back);
         [-1, 1].forEach(function (s) {
-          var arm = rbox(0.19, 0.44, dep - 0.01, 0.07, F.sofa);
-          arm.position.set(s * (sw / 2 - 0.095), 0.47, 0); g.add(arm);
-          /* 扶手顶压一道软垫，扶手才不像一块立着的砖 */
-          var armPad = rbox(0.19, 0.06, dep - 0.06, 0.03, F.sofaC);
-          armPad.position.set(s * (sw / 2 - 0.095), 0.70, 0.005); g.add(armPad);
+          var armH = 0.66 - legH;
+          var arm = rbox(armW, armH, dep - 0.03, 0.09, F.sofa);
+          arm.position.set(s * (sw / 2 - armW / 2), legH + armH / 2, 0.012); g.add(arm);
         });
-        var cw = (sw - 0.40) / 3;
+        var innerW = sw - armW * 2, cw = innerW / 3, seatD = dep - backD - 0.06;
         for (var i = 0; i < 3; i++) {
-          var cxx = -sw / 2 + 0.20 + cw * (i + 0.5);
-          var cu = rbox(cw - 0.022, 0.19, dep - 0.17, 0.06, F.sofaC);
-          cu.position.set(cxx, 0.445, 0.045);
-          /* 每块坐垫压得深浅不一、轻微歪一点，三块一字排开就不是一块大板 */
-          cu.position.y += (i === 1 ? 0.006 : 0);
-          cu.rotation.z = (i - 1) * 0.008;
+          var cxx = -innerW / 2 + cw * (i + 0.5);
+          /* 坐垫：宽度几乎顶满，只留 4mm 的发丝缝；高度就是一块软包 */
+          var cu = rbox(cw - 0.004, 0.175, seatD, 0.082, F.sofaC);
+          cu.position.set(cxx, seatTop + 0.088, dep / 2 - seatD / 2 - 0.01);
+          cu.rotation.z = (i - 1) * 0.004;
           g.add(cu);
-          var bk = rbox(cw - 0.024, 0.46, 0.21, 0.06, F.sofaC);
-          bk.position.set(cxx, 0.63, -dep / 2 + 0.28); bk.rotation.x = -0.15;
-          bk.rotation.z = (i - 1) * 0.010; g.add(bk);
+          /* 靠垫：靠着靠背立起来，比靠背板高一点点才像软的 */
+          var bk = rbox(cw - 0.004, 0.33, 0.22, 0.088, F.sofaC);
+          bk.position.set(cxx, seatTop + 0.175 + 0.135, -dep / 2 + backD + 0.10);
+          bk.rotation.x = -0.10;
+          bk.rotation.z = (i - 1) * 0.006;
+          g.add(bk);
         }
-        /* 座沿一道包边：真实沙发坐垫和座框交界处都有一条圆滚的边 */
-        var pipe = rbox(sw - 0.30, 0.026, 0.026, 0.012, F.sofaC);
-        pipe.position.set(0, 0.356, dep / 2 - 0.10); g.add(pipe);
-        var p1 = rbox(0.40, 0.38, 0.13, 0.06, F.pillow);
-        p1.position.set(-sw / 2 + 0.42, 0.62, -dep / 2 + 0.34); p1.rotation.set(-0.22, 0.26, 0.06); g.add(p1);
-        var p2 = rbox(0.40, 0.38, 0.13, 0.06, F.throwB);
-        p2.position.set(sw / 2 - 0.44, 0.62, -dep / 2 + 0.36); p2.rotation.set(-0.20, -0.30, -0.05); g.add(p2);
-        /* 靠右坐垫上搭一条毯子，再从坐沿垂下来一截 */
-        var tk1 = rbox(0.50, 0.045, 0.60, 0.022, F.knit);
-        tk1.position.set(sw / 2 - 0.33, 0.497, 0.07); tk1.rotation.set(0.015, 0.05, 0.018); g.add(tk1);
-        /* 搭在坐沿上的一段：斜着垂下去，再在底边卷一道，才像布 */
-        var tk2 = rbox(0.50, 0.30, 0.042, 0.02, F.knit);
-        tk2.position.set(sw / 2 - 0.33, 0.355, dep / 2 - 0.035); tk2.rotation.set(0.10, 0, 0.012); g.add(tk2);
-        var tk3 = rbox(0.48, 0.05, 0.055, 0.024, F.knit);
-        tk3.position.set(sw / 2 - 0.33, 0.212, dep / 2 - 0.006); tk3.rotation.x = -0.16; g.add(tk3);
+        /* 座框前沿的圆滚包边：坐垫和框的交界处真实沙发都有一条压出来的滚边 */
+        var pipe = rbox(sw - armW * 2 + 0.02, 0.030, 0.030, 0.014, F.sofaC);
+        pipe.position.set(0, seatTop + 0.004, dep / 2 - 0.028); g.add(pipe);
+        /* 两只抱枕，一只燕麦、一只浅灰绿，都靠在扶手上 */
+        var p1 = rbox(0.40, 0.36, 0.17, 0.080, F.pillow);
+        p1.position.set(-sw / 2 + 0.44, seatTop + 0.175 + 0.120, -dep / 2 + 0.42);
+        p1.rotation.set(-0.34, 0.22, 0.06); g.add(p1);
+        var p2 = rbox(0.38, 0.34, 0.16, 0.078, F.throwB);
+        p2.position.set(sw / 2 - 0.46, seatTop + 0.175 + 0.110, -dep / 2 + 0.44);
+        p2.rotation.set(-0.32, -0.24, -0.05); g.add(p2);
+        /* 靠右坐垫上搭一条针织毯，从坐沿垂下来一截 */
+        var tk1 = rbox(0.48, 0.040, 0.56, 0.019, F.knit);
+        tk1.position.set(sw / 2 - 0.36, seatTop + 0.180, 0.10); tk1.rotation.set(0.010, 0.04, 0.014); g.add(tk1);
+        var tk2 = rbox(0.48, 0.27, 0.036, 0.017, F.knit);
+        tk2.position.set(sw / 2 - 0.36, seatTop - 0.09, dep / 2 + 0.012); tk2.rotation.set(0.08, 0, 0.010); g.add(tk2);
+        var tk3 = rbox(0.46, 0.045, 0.048, 0.020, F.knit);
+        tk3.position.set(sw / 2 - 0.36, legH + 0.155, dep / 2 + 0.002); tk3.rotation.x = -0.14; g.add(tk3);
+        /* 四只矮木脚：只露一小截，沙发才是「坐在地上」而不是架高的 */
         [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (p) {
-          var lg = new T.Mesh(new T.CylinderGeometry(0.015, 0.026, 0.17, 10), F.wood);
-          lg.position.set(p[0] * (sw / 2 - 0.12), 0.085, p[1] * (dep / 2 - 0.10));
+          var lg = new T.Mesh(new T.CylinderGeometry(0.017, 0.024, legH, 12), F.wood);
+          lg.position.set(p[0] * (sw / 2 - 0.13), legH / 2, p[1] * (dep / 2 - 0.11));
           g.add(lg);
         });
         g.position.set(x, 0, z); g.rotation.y = ry || 0;
@@ -792,22 +806,47 @@
         rod.position.set(-W2 + 0.115, hgt + 0.05, winZ);
         scene.add(rod);
       }
-      /* 挂画：画框 + 一幅素色抽象画（自绘，不是任何现成素材） */
+      /* 挂画：画框 + 一幅柔焦的暖色抽象（自绘，不是任何现成素材）。
+         两个硬边半圆太像剪贴画，改成低对比、边界虚化的色块 + 纸面颗粒，
+         远看才像画册里翻出来的一张版画。 */
       function artTexture() {
-        var cv = document.createElement('canvas'); cv.width = 220; cv.height = 150;
+        var cv = document.createElement('canvas'); cv.width = 260; cv.height = 180;
         var g2 = cv.getContext('2d');
-        g2.fillStyle = '#efe9dd'; g2.fillRect(0, 0, 220, 150);
-        g2.fillStyle = '#c6b49a';
-        g2.beginPath(); g2.arc(84, 96, 52, Math.PI, 0); g2.fill();
-        g2.fillStyle = '#9aa79c';
-        g2.beginPath(); g2.arc(152, 104, 34, Math.PI, 0); g2.fill();
-        g2.fillStyle = '#b8a58c'; g2.fillRect(0, 122, 220, 28);
+        /* 一张灰调的风景版画：远山、地平线、天空的渐变。真实的挂画靠明暗层次
+           撑住画面，纯白加两团雾会读成一块没印上东西的纸 */
+        var sky = g2.createLinearGradient(0, 0, 0, 118);
+        sky.addColorStop(0, '#cfcabd'); sky.addColorStop(1, '#e6dfd2');
+        g2.fillStyle = sky; g2.fillRect(0, 0, 260, 118);
+        var gnd = g2.createLinearGradient(0, 118, 0, 180);
+        gnd.addColorStop(0, '#a49a87'); gnd.addColorStop(1, '#8a8071');
+        g2.fillStyle = gnd; g2.fillRect(0, 118, 260, 62);
+        g2.filter = 'blur(3px)';
+        g2.fillStyle = 'rgba(126,120,106,.85)';
+        g2.beginPath();
+        g2.moveTo(-10, 122); g2.quadraticCurveTo(58, 74, 116, 118);
+        g2.quadraticCurveTo(168, 92, 276, 124); g2.lineTo(276, 150); g2.lineTo(-10, 150);
+        g2.closePath(); g2.fill();
+        g2.fillStyle = 'rgba(160,153,138,.7)';
+        g2.beginPath();
+        g2.moveTo(-10, 128); g2.quadraticCurveTo(96, 108, 196, 126);
+        g2.quadraticCurveTo(238, 116, 276, 128); g2.lineTo(276, 160); g2.lineTo(-10, 160);
+        g2.closePath(); g2.fill();
+        g2.fillStyle = 'rgba(240,236,224,.55)';
+        g2.beginPath(); g2.arc(198, 52, 21, 0, Math.PI * 2); g2.fill();
+        g2.filter = 'none';
+        /* 纸/画布的细颗粒：没有这层，色块平得像 UI */
+        var id = g2.getImageData(0, 0, 260, 180), dd = id.data;
+        for (var p = 0; p < dd.length; p += 4) {
+          var n = (Math.random() - 0.5) * 14;
+          dd[p] += n; dd[p + 1] += n; dd[p + 2] += n;
+        }
+        g2.putImageData(id, 0, 0);
         var t = new T.CanvasTexture(cv);
         if (T.sRGBEncoding !== undefined) t.encoding = T.sRGBEncoding;
         return t;
       }
       var artMat = new T.MeshStandardMaterial({ map: artTexture(), roughness: 0.9, metalness: 0, envMapIntensity: 0.2 });
-      var artFrame = new T.MeshStandardMaterial({ color: 0x4a3d31, roughness: 0.6, metalness: 0.05, envMapIntensity: 0.3 });
+      var artFrame = new T.MeshStandardMaterial({ color: 0x6e6559, roughness: 0.55, metalness: 0.04, envMapIntensity: 0.3 });
       function art(w, h, x, y, z, ry) {
         var g2 = new T.Group();
         var f = new T.Mesh(new T.BoxGeometry(w + 0.05, h + 0.05, 0.03), artFrame); g2.add(f);
@@ -1199,11 +1238,13 @@
         rug(2.6, 1.9, -0.15, 0.55);
         /* 沙发靠后墙正对镜头，茶几在中间，电视上右墙 */
         sofa(-0.15, -D2 + 0.62, 0);
-        bx(0.88, 0.045, 0.46, -0.15, 0.40, 0.10, F.lwood);
-        cy(0.026, 0.026, 0.385, -0.53, 0.192, -0.10, F.dark, 10);
-        cy(0.026, 0.026, 0.385, 0.23, 0.192, -0.10, F.dark, 10);
-        cy(0.026, 0.026, 0.385, -0.53, 0.192, 0.30, F.dark, 10);
-        cy(0.026, 0.026, 0.385, 0.23, 0.192, 0.30, F.dark, 10);
+        /* 茶几：台面倒个小圆角、腿改细（真实茶几的腿是细铁/细木，粗黑方柱最像游戏道具） */
+        var ctTop = rbox(0.88, 0.042, 0.46, 0.012, F.lwood);
+        ctTop.position.set(-0.15, 0.40, 0.10); scene.add(ctTop);
+        cy(0.014, 0.016, 0.382, -0.53, 0.191, -0.10, metalMat, 10);
+        cy(0.014, 0.016, 0.382, 0.23, 0.191, -0.10, metalMat, 10);
+        cy(0.014, 0.016, 0.382, -0.53, 0.191, 0.30, metalMat, 10);
+        cy(0.014, 0.016, 0.382, 0.23, 0.191, 0.30, metalMat, 10);
         /* 茶几上的两本书 + 一只陶碗，让台面不像一块光板 */
         bx(0.26, 0.028, 0.19, -0.42, 0.437, 0.06, F.pillow, 0.16);
         bx(0.23, 0.026, 0.17, -0.41, 0.464, 0.045, F.throwB, -0.10);
@@ -1263,7 +1304,8 @@
           kidRug.rotation.x = -Math.PI / 2; kidRug.rotation.z = 0.10;
           kidRug.position.set(-1.30, 0.0045, 0.04);
           kidRug.receiveShadow = true; scene.add(kidRug);
-          var blkCols = [0xd8756a, 0xe0b356, 0x76a86b, 0x6f8fbf];
+          /* 糖果色是「游戏道具」最直接的信号：积木改成低彩度的木色/灰蓝，仍然看得出是积木 */
+          var blkCols = [0xbfa48d, 0xc2b08d, 0xa2ae9c, 0x9aa6b2];
           /* 积木塔：退回床尾前方的空地（镜头左移后原来的位置被床挡住、又被画布右沿切掉），
              两块垫底、两块错开叠上去，塔身比单块积木更容易一眼认出来 */
           for (var bk2 = 0; bk2 < 4; bk2++) {
@@ -1277,7 +1319,7 @@
              换成「方形帐身 + 四棱锥屋顶 + 正对镜头的门洞和两片掀起的门帘」，
              这是儿童游戏帐篷最常见的形，正面朝镜头，门一眼看得见 */
           var tentM = new T.MeshStandardMaterial({
-            map: texFabric('#b07a4e', '#e2c7a4', 41, 2), color: 0xffffff,
+            map: texFabric('#a98d72', '#d6c8b4', 41, 2), color: 0xffffff,
             roughness: 0.97, metalness: 0, envMapIntensity: 0.2 });
           var tX = -1.36, tZ = -0.12, tW = 0.68, tD = 0.62, tHt = 0.92, tRoof = 0.32;
           /* R13：门洞要真的凹进去，帐身就不能再是一个实心箱。正面布墙单独做成
@@ -1427,15 +1469,18 @@
             eye.position.set(0.62 + es * 0.034, 1.055, -0.335); scene.add(eye);
           });
           /* 后墙一串三角彩旗：不管镜头怎么摆，第一眼就看得出是儿童房 */
-          var bnCols = [0xd8756a, 0xe0b356, 0x76a86b, 0x6f8fbf, 0xd8a94a];
+          var bnCols = [0xb98a7a, 0xc0a374, 0x8fa889, 0x8b9db0, 0xb9a06e];
           var bsh = new T.Shape();
           bsh.moveTo(-0.085, 0); bsh.lineTo(0.085, 0); bsh.lineTo(0, -0.17); bsh.lineTo(-0.085, 0);
           var bgeo = new T.ShapeGeometry(bsh);
           for (var bi = 0; bi < 7; bi++) {
             var bt = bi / 6, bxx = -1.55 + bi * 0.52;
             var byy = 2.14 - Math.sin(bt * Math.PI) * 0.13;
+            /* 自发光材质在灯光下永远是满饱和的纯色，像贴上去的贴纸；
+               换成受光材质，旗子才会跟着房间的明暗一起变 */
             var bf = new T.Mesh(bgeo,
-              new T.MeshBasicMaterial({ color: bnCols[bi % 5], side: T.DoubleSide }));
+              new T.MeshStandardMaterial({ color: bnCols[bi % 5], roughness: 0.92, metalness: 0,
+                side: T.DoubleSide, envMapIntensity: 0.2 }));
             bf.position.set(bxx, byy, -D2 + 0.015);   /* 三角旗尖朝下垂 */
             scene.add(bf);
           }
@@ -1456,7 +1501,8 @@
           /* 墙上的星星：金色 + 蓝，贴在后墙看得见的高度 */
           [0, 1, 2, 3].forEach(function (si) {
             var star = new T.Mesh(new T.CircleGeometry(0.072, 5),
-              new T.MeshBasicMaterial({ color: si % 2 ? 0xd8a94a : 0x7f9dc4 }));
+              new T.MeshStandardMaterial({ color: si % 2 ? 0xb59a63 : 0x8b9db0, roughness: 0.85,
+                metalness: 0, envMapIntensity: 0.2 }));
             star.position.set(-0.95 + si * 0.52, 1.46 + (si % 2) * 0.22, -D2 + 0.008);
             scene.add(star);
           });
@@ -2463,8 +2509,12 @@
         amb.intensity = on ? 0.04 : 0.07;
         hemi.intensity = on ? 0.12 : 0.20;
         winLight.intensity = on ? (RT.bright ? 0.62 : 0.56) : (RT.bright ? 1.18 : 1.02);
-        wantInt = on ? (INTS[pos] || 1.55) * LSC : 0;
-        wantPool = on ? 0.30 : 0;
+        /* 效果页是一整间有墙有地的房：无全局光照的点光源会把天花板和远墙洗成一片白，
+           压到 0.52 之后，墙面、天花的明暗层次和家具的固有色才回得来。
+           详情页是一盏灯的空房间，本来就压得住，保持原值不动。 */
+        var RS = opt.room ? 0.52 : 1;
+        wantInt = on ? (INTS[pos] || 1.55) * LSC * RS : 0;
+        wantPool = on ? (opt.room ? 0.20 : 0.30) : 0;
         if (instant) { curInt = wantInt; curPool = wantPool; }
       }
       apply(ti, true);
@@ -2507,10 +2557,11 @@
         curPool += (wantPool - curPool) * (0.22 + kk * 0.4);
         lampLight.intensity = curInt;
         bounce.intensity = curInt * 0.18;
+        var WS = opt.room ? 0.55 : 1;
         pool.material.opacity = curPool;
-        glow.material.opacity = curPool * 0.34;
+        glow.material.opacity = curPool * 0.34 * WS;
         wallWash.material.opacity = curPool * 0.36;
-        ceilWash.material.opacity = curPool * 0.42;
+        ceilWash.material.opacity = curPool * 0.42 * WS;
         for (var bi = 0; bi < billboards.length; bi++) billboards[bi].quaternion.copy(cam.quaternion);
         renderer.render(scene, cam);
       }
