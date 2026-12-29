@@ -1316,7 +1316,7 @@
   var TEMPRGB = [[255, 176, 86], [255, 226, 188], [200, 230, 255]];
   var TEMPMUL = [[255, 228, 194], [254, 249, 243], [194, 223, 255]];
   var TEMPA = [0.70, 0.26, 0.62];
-  var PHV = 2;                       /* 照片版本号，换图时升一下冲缓存 */
+  var PHV = 3;                       /* 照片版本号，换图时升一下冲缓存 */
   function phType(r) {
     if (!r) return 'living';
     if (r.t === 'bedroom' && /儿童/.test(r.name || '')) return 'kid';
@@ -1705,18 +1705,30 @@
     var wt = document.createElement('span'); wt.className = 'phwait'; wt.textContent = '正在调取实拍房间…';
     host.appendChild(wt);
     /* 房间照片和灯款小图各自加载：灯款图挂了不能让整间房一起白屏 */
-    var photoJob = phLoad(phURL(phType(r), !!night), 15000);
+    var src1 = phURL(phType(r), !!night);
+    var slow = setTimeout(function () {
+      var n = host.querySelector('.phwait'); if (n) n.textContent = '网络有点慢，正在再试一次…';
+    }, 5000);
+    /* 第一张照片在国内 4G 上经常要好几秒，甚至第一次请求卡住：
+       8 秒没下来就换缓存参数重要一次，再不行先用另一档（白天/夜晚）的照片顶上，
+       绝不能一直停在「正在调取实拍房间」 */
+    var photoJob = phLoad(src1, 8000)
+      .catch(function () { return phLoad(src1 + '&r=2', 10000); })
+      .catch(function () { return phLoad(phURL(phType(r), !night), 8000); });
     var prodJob = (p && realPic(p)) ? phLoad(th(p.thumb), 15000).catch(function () { return null; }) : Promise.resolve(null);
     Promise.all([photoJob, prodJob]).then(function (imgs) {
+      clearTimeout(slow);
       if (!document.body.contains(host)) return;
       opt.photo = imgs[0]; opt.prod = p || null; opt.prodImg = imgs[1] || null;
       host._ph = opt;
       var wt = host.querySelector('.phwait'); if (wt) wt.parentNode.removeChild(wt);
       phRender(host, opt);
+      phWarm(!!night);
       window.HMJPhoto = window.HMJPhoto || {};
       window.HMJPhoto.setState = function (on, temp) { if (document.body.contains(host)) phSet(host, on, temp); };
       window.HMJPhoto.host = host;
     }).catch(function () {
+      clearTimeout(slow);
       /* 房间照片没下来：不要往 3D 兜（手机上会白屏），就在原位说明并给一次重试 */
       if (!document.body.contains(host)) return;
       var wt = host.querySelector('.phwait');
@@ -1725,6 +1737,19 @@
       wt.style.cursor = 'pointer';
       wt.onclick = function () { wt.onclick = null; startGenPhoto(r, p, st); };
     });
+  }
+  /* 一张照片下来之后，把同档（白天/夜晚）的其它房间先悄悄拉到本地：
+     客户来回翻房间时就不用再等，避免每切一间都卡一次「正在调取」 */
+  var PHWARM = {};
+  function phWarm(night) {
+    var key = night ? 'n' : 'd';
+    if (PHWARM[key]) return;
+    PHWARM[key] = 1;
+    setTimeout(function () {
+      Object.keys(PHTYPE).forEach(function (t) {
+        var im = new Image(); im.src = phURL(t, night);
+      });
+    }, 1200);
   }
 
   function startGen3D(r, p, st) {
@@ -1860,9 +1885,14 @@
           esc(k) + '<em>' + ((KIND[k] || {}).prods || []).length + '</em></button>';
       }).join('') + '</div>' +
       '<div class="pgrid2">' + list.map(function (p) {
+        /* 吸顶灯这类图册原图是一整间房，按卡片大小看灯只有一小块，几款放在一起几乎分不出；
+           这里把画面放大到天花那块，让灯的边圈/材质看得见 */
+        var zc = p.kind === '吸顶灯' ? ' zoom' : '';
         return '<button class="pitem' + (p.id === cur ? ' on' : '') + '" data-act="apply" data-pid="' + p.id + '">' +
-          '<img loading="lazy" src="' + th(p.thumb) + '" alt="">' +
-          '<b>' + esc(shortModel(p)) + '</b><span class="pr">' + priceTxt(p) + '</span>' +
+          '<span class="imbox' + zc + '"><img src="' + th(p.thumb) + '" alt=""></span>' +
+          '<b>' + esc(shortModel(p)) + '</b>' +
+          (p.spec || p.desc ? '<span class="ps">' + esc(p.spec || p.desc) + '</span>' : '') +
+          '<span class="pr">' + priceTxt(p) + '</span>' +
           (p.id === cur ? '<i class="ok">✓ 已选</i>' : '') + '</button>';
       }).join('') + '</div>' +
       '<div class="pfoot2">' +
