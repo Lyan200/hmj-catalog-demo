@@ -24,6 +24,7 @@
     return '';
   }
   var KIND = {};              // 品类 -> {name, prods:[], secs:{}}
+  var KCOV = {};              // 品类 -> 封面图（catalog 里预先算好，商品还没下来也能出图）
   var HAY = {};               // id -> 检索串
   /* 大类 → 小类（客户视角：先看大类，进去再点小类） */
   var BIGS = [
@@ -95,10 +96,11 @@
     document.addEventListener('input', onInput);
     document.addEventListener('change', onChange);
   }
-  fetch('data/catalog.json?v=' + IMGV).then(function (r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
-  }).then(function (d) {
+  /* 首屏数据内联在 index.html 里（构建时写入 #hmjcat），扫完码不用多等一次网络往返 */
+  var BOOTED = false;
+  function bootWith(d) {
+    if (BOOTED) return;
+    BOOTED = true;
     D = d;
     buildMeta();
     bind();
@@ -111,10 +113,20 @@
       var seg = (location.hash.replace(/^#\/?/, '') || 'home').split('/')[0];
       if (seg === 'home' || seg === 'cart') render();
     }).catch(function () {});
-  }).catch(function (e) {
-    app.innerHTML = '<div class="empty">图册元数据加载失败：' + esc(e.message) +
-      '<br>请通过 http://127.0.0.1:8902/ 打开，不要直接双击 html。<br><button class="btn" data-act="retryall">重新加载</button></div>';
-  });
+  }
+  (function () {
+    var box = document.getElementById('hmjcat'), d = null;
+    if (box) { try { d = JSON.parse(box.textContent); } catch (e) { d = null; } }
+    /* 内联数据是同步拿到的，但各模块的初始化在本脚本后半段，等这次执行完再开画 */
+    if (d) { setTimeout(function () { bootWith(d); }, 0); return; }
+    fetch('data/catalog.json?v=' + IMGV).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(bootWith).catch(function (e) {
+      app.innerHTML = '<div class="empty">图册元数据加载失败：' + esc(e.message) +
+        '<br>请通过 http://127.0.0.1:8902/ 打开，不要直接双击 html。<br><button class="btn" data-act="retryall">重新加载</button></div>';
+    });
+  })();
 
   function loadProducts() {
     PROD_ERR = false; PSLOW = false;
@@ -147,7 +159,7 @@
     });
     /* 大类款数直接用商品现算后的 kinds（单一真相源，不再各处各算一份） */
     var kmap = {};
-    (D.kinds || []).forEach(function (k) { kmap[k.name] = k.count; });
+    (D.kinds || []).forEach(function (k) { kmap[k.name] = k.count; if (k.cover) KCOV[k.name] = k.cover; });
     BIGS.forEach(function (b) {
       var ks = b.kinds.map(function (n) { return { name: n, count: kmap[n] || 0 }; })
         .filter(function (k) { return k.count > 0; })
@@ -351,7 +363,7 @@
     html += '<div class="sec-title"><h3>热门专区</h3><a href="#/album">按图册翻 ›</a></div><div class="hot">';
     hot.forEach(function (z) {
       var ps = SECPROD[z.id] || [];
-      var cover = firstPic(ps) || PENDING;
+      var cover = firstPic(ps) || z.cover || PENDING;
       html += '<a class="z" href="#/sec/' + z.id + '">' + (cover ? '<img loading="lazy" src="' + th(cover) + '" alt="">' : '') +
         '<b>' + esc(z.name) + '</b><span>' + zoneMeta(z) + '</span></a>';
     });
@@ -388,7 +400,7 @@
       BIGLIST.forEach(function (b) {
         /* 封面：先找这个大类下一个有实拍的小类；全都没有（比如智能门锁）就画文字块，不留白 */
         var cover = '';
-        for (var ci = 0; ci < b.kinds.length && !cover; ci++) cover = (KIND[b.kinds[ci].name] || {}).cover || '';
+        for (var ci = 0; ci < b.kinds.length && !cover; ci++) cover = (KIND[b.kinds[ci].name] || {}).cover || KCOV[b.kinds[ci].name] || '';
         var ph = esc(b.name.replace(/·.*$/, '').slice(0, 4));
         html += '<a class="bigcard" href="#/category/' + encodeURIComponent(b.name) + '">' +
           (cover ? '<img loading="lazy" src="' + th(cover) + '" alt="' + esc(b.name) + '">'
@@ -413,7 +425,7 @@
               '<b>' + esc(z.name.replace(/^品牌-/, '')) + '</b><span>' + z.pages + ' 页 · 安装资料，无商品</span></a>';
             return;
           }
-          var ps = SECPROD[z.id] || [], cover = firstPic(ps) || PENDING;
+          var ps = SECPROD[z.id] || [], cover = firstPic(ps) || z.cover || PENDING;
           html += '<a class="zitem" href="#/sk/' + z.id + '">' +
             (cover ? '<img loading="lazy" src="' + th(cover) + '" alt="' + esc(z.name) + '">' : '<i></i>') +
             '<b>' + esc(z.name.replace(/^品牌-/, '')) + '</b><span>' + z.pages + ' 页 · ' + fmt(z.count) + ' 款</span></a>';
@@ -677,7 +689,7 @@
     var h = '<div class="ph"><h3>' + esc(b.name) + '</h3><span>' + fmt(b.count) + ' 款 · ' + b.kinds.length + ' 个小类</span></div>';
     h += '<div class="kgrid">';
     b.kinds.forEach(function (k) {
-      var kk = KIND[k.name] || {}, kcv = kk.cover || PENDING;
+      var kk = KIND[k.name] || {}, kcv = kk.cover || KCOV[k.name] || PENDING;
       h += '<a class="kitem" href="#/kind/' + encodeURIComponent(k.name) + '">' +
         '<img class="' + (isSheet(k.name) ? 'sheet' : '') + '" loading="lazy" src="' + th(kcv) + '" alt="' + esc(k.name) + '">' +
         '<b>' + esc(k.name) + '</b><span>' + fmt(k.count) + ' 款</span></a>';
@@ -710,7 +722,7 @@
     BIGLIST.forEach(function (b) {
       var cov = '', ck = b.kinds[0];
       for (var ci = 0; ci < b.kinds.length; ci++) {
-        var kc = (KIND[b.kinds[ci].name] || {}).cover || '';
+        var kc = (KIND[b.kinds[ci].name] || {}).cover || KCOV[b.kinds[ci].name] || '';
         if (kc) { cov = kc; ck = b.kinds[ci]; break; }
       }
       cov = cov || PENDING;
