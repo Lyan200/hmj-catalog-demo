@@ -1237,6 +1237,8 @@
       '<button class="btn main" data-act="plancart"' + (n ? '' : ' disabled') + '>加入询价车(' + n + ')</button>' +
       '</div></div>';
     app.innerHTML = html;
+    /* 在户型这一页就把房间照片按顺序偷偷拉好，点「生成实景效果」进房间时就不用现等 */
+    phWarm(!!st.night);
     if (window._wantRoom) {
       var wr = window._wantRoom; window._wantRoom = '';
       openRoom(plan.id, wr);
@@ -1328,20 +1330,30 @@
   var TEMPRGB = [[255, 176, 86], [255, 226, 188], [200, 230, 255]];
   var TEMPMUL = [[255, 228, 194], [254, 249, 243], [194, 223, 255]];
   var TEMPA = [0.70, 0.26, 0.62];
-  var PHV = 3;                       /* 照片版本号，换图时升一下冲缓存 */
+  var PHV = 4;                       /* 照片版本号，换图时升一下冲缓存 */
   function phType(r) {
     if (!r) return 'living';
     if (r.t === 'bedroom' && /儿童/.test(r.name || '')) return 'kid';
     return PHTYPE[r.t] ? r.t : 'living';
   }
   function phURL(t, night) { return 'img/rooms/' + t + '-' + (night ? 'night' : 'day') + '.jpg?v=' + PHV; }
+  /* 加载过的房间照片留在内存里（留最近 8 张）：客户来回翻房间、来回切白天夜晚，
+     不必每次都重新等网络。手机上反复重下 40KB 的图，就是「调取房间很卡」的来源 */
+  var PHCACHE = {}, PHCKEY = [];
+  function phKeep(src, im) {
+    if (!PHCACHE[src]) PHCKEY.push(src);
+    PHCACHE[src] = im;
+    while (PHCKEY.length > 8) { var k = PHCKEY.shift(); if (k !== src) delete PHCACHE[k]; }
+  }
   function phLoad(src, ms) {
+    var hit = PHCACHE[src];
+    if (hit && hit.naturalWidth) return Promise.resolve(hit);
     return new Promise(function (res, rej) {
       var done = false, im = new Image();
       var to = setTimeout(function () {
         if (done) return; done = true; rej(new Error('timeout'));
       }, ms || 12000);
-      im.onload = function () { if (done) return; done = true; clearTimeout(to); res(im); };
+      im.onload = function () { if (done) return; done = true; clearTimeout(to); phKeep(src, im); res(im); };
       im.onerror = function () { if (done) return; done = true; clearTimeout(to); rej(new Error('load')); };
       im.src = src;
     });
@@ -1728,17 +1740,24 @@
       .catch(function () { return phLoad(src1 + '&r=2', 10000); })
       .catch(function () { return phLoad(phURL(phType(r), !night), 8000); });
     var prodJob = (p && realPic(p)) ? phLoad(th(p.thumb), 15000).catch(function () { return null; }) : Promise.resolve(null);
-    Promise.all([photoJob, prodJob]).then(function (imgs) {
+    /* 照片一到就先画出来：右上角那枚灯款小图晚到一会儿也没关系，
+       以前两件事一起等，小图慢一点整间房就跟着一起转圈 */
+    photoJob.then(function (im) {
       clearTimeout(slow);
       if (!document.body.contains(host)) return;
-      opt.photo = imgs[0]; opt.prod = p || null; opt.prodImg = imgs[1] || null;
+      opt.photo = im; opt.prod = p || null;
       host._ph = opt;
-      var wt = host.querySelector('.phwait'); if (wt) wt.parentNode.removeChild(wt);
+      var w1 = host.querySelector('.phwait'); if (w1) w1.parentNode.removeChild(w1);
       phRender(host, opt);
-      phWarm(!!night);
       window.HMJPhoto = window.HMJPhoto || {};
       window.HMJPhoto.setState = function (on, temp) { if (document.body.contains(host)) phSet(host, on, temp); };
       window.HMJPhoto.host = host;
+      prodJob.then(function (pi) {
+        if (!pi || host._ph !== opt) return;
+        opt.prodImg = pi;
+        phRender(host, opt);
+      });
+      phWarm(!!night, phType(r));
     }).catch(function () {
       clearTimeout(slow);
       /* 房间照片没下来：不要往 3D 兜（手机上会白屏），就在原位说明并给一次重试 */
@@ -1751,17 +1770,26 @@
     });
   }
   /* 一张照片下来之后，把同档（白天/夜晚）的其它房间先悄悄拉到本地：
-     客户来回翻房间时就不用再等，避免每切一间都卡一次「正在调取」 */
+     客户来回翻房间时就不用再等，避免每切一间都卡一次「正在调取」。
+     关键是一张一张地拉——9 张一起发会把这间正要看的那张挤到队尾，反而更慢 */
   var PHWARM = {};
-  function phWarm(night) {
+  function phWarm(night, firstType) {
     var key = night ? 'n' : 'd';
     if (PHWARM[key]) return;
     PHWARM[key] = 1;
-    setTimeout(function () {
-      Object.keys(PHTYPE).forEach(function (t) {
-        var im = new Image(); im.src = phURL(t, night);
-      });
-    }, 1200);
+    var types = Object.keys(PHTYPE);
+    if (firstType && types.indexOf(firstType) > 0) {
+      types.splice(types.indexOf(firstType), 1);
+      types.unshift(firstType);
+    }
+    var i = 0;
+    function step() {
+      if (i >= types.length) return;
+      var src = phURL(types[i++], !!night);
+      if (PHCACHE[src]) { step(); return; }
+      phLoad(src, 25000).then(step, step);
+    }
+    setTimeout(step, 1500);
   }
 
   function startGen3D(r, p, st) {

@@ -4,7 +4,7 @@
  *   - js/css/图片/数据：先用本地存的那份（秒开），同时后台悄悄下新的存进去
  *   - 发新版时改 V，旧缓存自动清掉，不会出现新旧混着用
  */
-var V = 'hmj-v89';
+var V = 'hmj-v90';
 
 self.addEventListener('install', function () { self.skipWaiting(); });
 
