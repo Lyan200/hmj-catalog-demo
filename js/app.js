@@ -969,7 +969,7 @@
   var TEMPC = ['#ffb257', '#ffd9a8', '#e6f1ff'];
   var ROOMKIND = {
     living:  ['吸顶灯', '吊灯', '小吊灯', '水晶吸顶灯', '异形吸顶灯', '风扇灯', '红木吸顶灯', '落地灯', '灯带'],
-    dining:  ['餐吊灯', '小吊灯', '吊灯', '吸顶灯', '风扇灯'],
+    dining:  ['餐吊灯', '小吊灯', '吊灯', '圈形吊灯', '水晶吊灯', '新中式吊灯', '全铜吊灯', '藤编吊灯', '艺术吊灯'],
     kitchen: ['三防灯', '吸顶灯', '筒射灯', '灯带'],
     bath:    ['三防灯', '吸顶灯', '筒射灯', '浴霸'],
     bedroom: ['吸顶灯', '水晶吸顶灯', '小吊灯', '吊灯', '壁灯', '台灯', '落地灯'],
@@ -1289,16 +1289,26 @@
      这张照片画面里没有能挂灯的天花，只叠光晕不放灯具。
      ================================================================== */
   var PHTYPE = { living: 1, bedroom: 1, kid: 1, kitchen: 1, bath: 1, dining: 1, hall: 1, study: 1, balcony: 1 };
+  /* 吊装位置是量出来的：每张夜景图里原灯的中心和宽度，按图幅比例记 */
   var PHANCH = {
-    living:  { day: [0.470, 0.150, 0.42], night: [0.475, 0.090, 0.20] },
-    bedroom: { day: null,                  night: [0.480, 0.098, 0.19] },
-    kid:     { day: null,                  night: [0.520, 0.085, 0.19] },
-    kitchen: { day: null,                  night: [0.300, 0.090, 0.24] },
-    bath:    { day: [0.420, 0.070, 0.22], night: [0.330, 0.100, 0.24] },
-    dining:  { day: [0.620, 0.270, 0.16], night: [0.560, 0.240, 0.16] },
-    hall:    { day: null,                  night: [0.310, 0.085, 0.20] },
-    study:   { day: null,                  night: [0.545, 0.140, 0.18] },
-    balcony: { day: null,                  night: [0.545, 0.120, 0.18] }
+    living:  { day: [0.490, 0.190, 0.32], night: [0.505, 0.170, 0.215] },
+    bedroom: { day: [0.500, 0.130, 0.20], night: [0.481, 0.112, 0.20] },
+    kid:     { day: [0.500, 0.130, 0.20], night: [0.505, 0.150, 0.225] },
+    kitchen: { day: [0.470, 0.120, 0.16], night: [0.478, 0.105, 0.16] },
+    bath:    { day: [0.520, 0.090, 0.15], night: [0.458, 0.132, 0.18] },
+    dining:  { day: [0.494, 0.222, 0.135], night: [0.494, 0.222, 0.135] },
+    hall:    { day: [0.490, 0.068, 0.14], night: [0.490, 0.068, 0.14] },
+    study:   { day: [0.480, 0.120, 0.16], night: [0.504, 0.117, 0.17] },
+    balcony: { day: [0.515, 0.130, 0.16], night: [0.515, 0.125, 0.16] }
+  };
+  /* 落地灯 / 台灯 / 壁灯的落点：按房间类型给一个靠得住的位置；
+     没有可靠位置的房间宁可不画灯（只留光），也不要把灯画到半空里 */
+  var PHSPOT = {
+    living:  { floor: [0.155, 0.875] },
+    bedroom: { table: [0.945, 0.650], floor: [0.205, 0.882], wall: [0.795, 0.262] },
+    kid:     { table: [0.900, 0.445], floor: [0.090, 0.882], wall: [0.560, 0.300] },
+    study:   { table: [0.660, 0.625], floor: [0.115, 0.885], wall: [0.056, 0.428] },
+    dining:  { table: [0.498, 0.698] }
   };
   /* 三档色温：光晕色 + 全画面染色（只画光晕时三档几乎看不出差别，
      客户说的就是这个问题：照片本身亮度高，一团低透明度的光盖不住底色，
@@ -1306,20 +1316,282 @@
   var TEMPRGB = [[255, 176, 86], [255, 226, 188], [200, 230, 255]];
   var TEMPMUL = [[255, 228, 194], [254, 249, 243], [194, 223, 255]];
   var TEMPA = [0.70, 0.26, 0.62];
-  var PHV = 1;                       /* 照片版本号，换图时升一下冲缓存 */
+  var PHV = 2;                       /* 照片版本号，换图时升一下冲缓存 */
   function phType(r) {
     if (!r) return 'living';
     if (r.t === 'bedroom' && /儿童/.test(r.name || '')) return 'kid';
     return PHTYPE[r.t] ? r.t : 'living';
   }
   function phURL(t, night) { return 'img/rooms/' + t + '-' + (night ? 'night' : 'day') + '.jpg?v=' + PHV; }
-  function phLoad(src) {
+  function phLoad(src, ms) {
     return new Promise(function (res, rej) {
-      var im = new Image();
-      im.onload = function () { res(im); };
-      im.onerror = rej;
+      var done = false, im = new Image();
+      var to = setTimeout(function () {
+        if (done) return; done = true; rej(new Error('timeout'));
+      }, ms || 12000);
+      im.onload = function () { if (done) return; done = true; clearTimeout(to); res(im); };
+      im.onerror = function () { if (done) return; done = true; clearTimeout(to); rej(new Error('load')); };
       im.src = src;
     });
+  }
+  /* ============ 灯具画法 ============
+     客户的原话是「效果里面的灯都是一个样式，没办法根据不同的商品进行显示」。
+     房间照片里的天花灯是照片自带的，不动它就会被当成「所有灯都长一样」。
+     这里按商品的品类在照片上画出这盏灯：吸顶灯/吊灯/风扇灯/筒射灯/
+     灯带/壁灯/落地灯/台灯，宽窄按规格（300、380、500…）缩放。 */
+  var K_PEND = /吊灯|餐吊|圈形吊|楼梯长吊/;
+  var K_FAN = /风扇/;
+  var K_CRYS = /水晶/;
+  var K_SPOT = /筒射|射灯|筒灯|埋地/;
+  var K_STRIP = /灯带|线条灯/;
+  var K_WALL = /壁灯|柱头灯/;
+  var K_FLOOR = /落地灯/;
+  var K_TABLE = /台灯/;
+  function phE(ctx, x, y, rx, ry, fill) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(0.6, rx), Math.max(0.6, ry), 0, 0, 6.2832);
+    ctx.fillStyle = fill; ctx.fill();
+  }
+  function phRR(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function phGlow(ctx, x, y, r, rgb, al) {
+    var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(' + rgb.join(',') + ',' + al + ')');
+    g.addColorStop(0.30, 'rgba(' + rgb.join(',') + ',' + (al * 0.62).toFixed(3) + ')');
+    g.addColorStop(0.62, 'rgba(' + rgb.join(',') + ',' + (al * 0.22).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(' + rgb.join(',') + ',0)');
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  /* 吸顶灯：圆/方两种轮廓。画成贴在天花上的扁灯盘，不是悬着的碟子 */
+  function phDisc(ctx, x, y, w, square) {
+    var ry = w * 0.135;
+    if (square) {
+      var h = w * 0.62, r = w * 0.06;
+      phE(ctx, x, y + ry * 0.42, w * 0.50, ry * 1.10, 'rgba(28,22,14,.14)');
+      ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.46);
+      phRR(ctx, -w * 0.50, -h * 0.50, w, h, r); ctx.fillStyle = '#ece3d2'; ctx.fill();
+      var gs = ctx.createLinearGradient(0, -h * 0.5, 0, h * 0.5);
+      gs.addColorStop(0, '#ffffff');
+      gs.addColorStop(0.55, '#fdf9f0');
+      gs.addColorStop(1, '#e8dcc6');
+      phRR(ctx, -w * 0.455, -h * 0.455, w * 0.91, h * 0.91, r * 0.8);
+      ctx.fillStyle = gs; ctx.fill();
+      phRR(ctx, -w * 0.30, -h * 0.30, w * 0.60, h * 0.60, r * 0.6);
+      ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fill();
+      ctx.restore();
+      return;
+    }
+    phE(ctx, x, y + ry * 0.42, w * 0.50, ry * 1.10, 'rgba(28,22,14,.14)');
+    phE(ctx, x, y, w * 0.50, ry, '#e9dfcd');
+    var g = ctx.createLinearGradient(0, y - ry, 0, y + ry);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.60, '#fdf8ee');
+    g.addColorStop(1, '#e6dac4');
+    phE(ctx, x, y, w * 0.455, ry * 0.84, g);
+    phE(ctx, x, y - ry * 0.14, w * 0.30, ry * 0.42, 'rgba(255,255,255,.90)');
+    ctx.beginPath();
+    ctx.ellipse(x, y, w * 0.455, ry * 0.84, 0, 0, 6.2832);
+    ctx.strokeStyle = 'rgba(255,255,255,.55)';
+    ctx.lineWidth = Math.max(0.8, w * 0.006);
+    ctx.stroke();
+  }
+  function phCrystal(ctx, x, y, w) {
+    phDisc(ctx, x, y, w, false);
+    var n = 18, ry = w * 0.165;
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * 6.2832;
+      var px = x + Math.cos(a) * w * 0.44, py = y + Math.sin(a) * ry * 0.92;
+      ctx.beginPath(); ctx.arc(px, py, Math.max(0.8, w * 0.014), 0, 6.2832);
+      ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fill();
+    }
+  }
+  /* 吊灯：底盘 + 吊线 + N 个灯头 */
+  function phPend(ctx, x, y, w, heads) {
+    var drop = w * 0.92;
+    ctx.strokeStyle = 'rgba(64,56,46,.50)';
+    ctx.lineWidth = Math.max(1, w * 0.012);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + drop - w * 0.06); ctx.stroke();
+    phE(ctx, x, y, w * 0.09, w * 0.030, 'rgba(230,222,208,.96)');
+    var n = Math.max(1, Math.min(9, heads || 1));
+    var R = w * 0.30;
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * 6.2832 - 1.5708;
+      var hx = x + (n === 1 ? 0 : Math.cos(a) * R);
+      var hy = y + drop + (n === 1 ? 0 : Math.sin(a) * R * 0.46);
+      ctx.beginPath();
+      ctx.moveTo(hx, hy - w * 0.115);
+      ctx.lineTo(hx + w * 0.062, hy);
+      ctx.lineTo(hx - w * 0.062, hy);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255,252,244,.97)'; ctx.fill();
+      var gg = ctx.createRadialGradient(hx, hy, 0, hx, hy, w * 0.19);
+      gg.addColorStop(0, 'rgba(255,255,255,.96)');
+      gg.addColorStop(1, 'rgba(255,238,206,0)');
+      ctx.beginPath(); ctx.arc(hx, hy, w * 0.19, 0, 6.2832);
+      ctx.fillStyle = gg; ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(64,56,46,.35)';
+    ctx.lineWidth = Math.max(0.8, w * 0.008);
+    for (var j = 0; j < n; j++) {
+      var a2 = (j / n) * 6.2832 - 1.5708;
+      ctx.beginPath();
+      ctx.moveTo(x, y + drop - w * 0.06);
+      ctx.lineTo(x + Math.cos(a2) * R, y + drop + Math.sin(a2) * R * 0.46);
+      ctx.stroke();
+    }
+  }
+  /* 餐厅那种吊在桌子上方的罩子灯：吊线从画面顶端垂下来，
+     罩子罩住照片里原来的那盏灯（位置、大小都是照着照片量的） */
+  function phShadePend(ctx, x, y, w, topY, rgb) {
+    var hw = w * 0.50, hh = w * 0.46;
+    ctx.strokeStyle = 'rgba(70,62,52,.45)';
+    ctx.lineWidth = Math.max(1, w * 0.014);
+    ctx.beginPath(); ctx.moveTo(x, topY); ctx.lineTo(x, y - hh * 0.72); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - hw, y + hh * 0.30);
+    ctx.bezierCurveTo(x - hw * 0.92, y - hh * 0.62, x - hw * 0.46, y - hh * 0.98, x, y - hh * 0.98);
+    ctx.bezierCurveTo(x + hw * 0.46, y - hh * 0.98, x + hw * 0.92, y - hh * 0.62, x + hw, y + hh * 0.30);
+    ctx.closePath();
+    var g = ctx.createLinearGradient(x - hw, 0, x + hw, 0);
+    g.addColorStop(0, 'rgba(226,218,204,.98)');
+    g.addColorStop(0.35, '#fffdf8');
+    g.addColorStop(0.65, '#fffdf8');
+    g.addColorStop(1, 'rgba(222,214,200,.98)');
+    ctx.fillStyle = g; ctx.fill();
+    /* 罩口那圈亮边 + 落到桌面的光 */
+    phE(ctx, x, y + hh * 0.30, hw * 0.92, hh * 0.16, 'rgba(255,253,244,.98)');
+    phGlow(ctx, x, y + hh * 0.55, w * 0.95, rgb, 0.22);
+  }
+  /* 风扇灯：扇叶 + 中间灯盘 */
+  function phFan(ctx, x, y, w) {
+    for (var i = 0; i < 3; i++) {
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate(i * 2.0944);
+      ctx.beginPath();
+      ctx.ellipse(w * 0.34, 0, w * 0.34, w * 0.10, 0, 0, 6.2832);
+      ctx.fillStyle = 'rgba(250,246,238,.55)'; ctx.fill();
+      ctx.restore();
+    }
+    phDisc(ctx, x, y, w * 0.56, false);
+  }
+  /* 筒射灯：嵌在天花上的小圆 */
+  function phSpotDraw(ctx, x, y, w) {
+    var ry = w * 0.42;
+    phE(ctx, x, y, w / 2, ry, 'rgba(226,218,204,.95)');
+    var g = ctx.createRadialGradient(x, y, 0, x, y, w * 0.44);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.7, '#fff8ea');
+    g.addColorStop(1, 'rgba(240,228,206,0)');
+    phE(ctx, x, y, w * 0.42, ry * 0.82, g);
+  }
+  /* 灯带 / 线条灯：贴着天花的一条光 */
+  function phStripDraw(ctx, x, y, w) {
+    var g = ctx.createLinearGradient(0, y - w * 0.05, 0, y + w * 0.05);
+    g.addColorStop(0, 'rgba(255,252,242,0)');
+    g.addColorStop(0.5, 'rgba(255,252,242,.92)');
+    g.addColorStop(1, 'rgba(255,252,242,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - w / 2, y - w * 0.05, w, w * 0.10);
+    var g2 = ctx.createLinearGradient(0, y, 0, y + w * 0.5);
+    g2.addColorStop(0, 'rgba(255,240,214,.55)');
+    g2.addColorStop(1, 'rgba(255,240,214,0)');
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = g2;
+    ctx.fillRect(x - w / 2, y, w, w * 0.5);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  /* 壁灯：墙面底座 + 向上的罩 */
+  function phWallDraw(ctx, x, y, w, side) {
+    var d = side || 1;
+    phRR(ctx, x - w * 0.06, y - w * 0.20, w * 0.12, w * 0.40, w * 0.03);
+    ctx.fillStyle = 'rgba(226,218,204,.95)'; ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x, y - w * 0.34);
+    ctx.lineTo(x + d * w * 0.30, y - w * 0.42);
+    ctx.lineTo(x + d * w * 0.30, y - w * 0.22);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,252,244,.95)'; ctx.fill();
+    var g = ctx.createRadialGradient(x + d * w * 0.20, y - w * 0.34, 0, x + d * w * 0.20, y - w * 0.34, w * 0.34);
+    g.addColorStop(0, 'rgba(255,255,255,.92)');
+    g.addColorStop(1, 'rgba(255,236,200,0)');
+    ctx.beginPath(); ctx.arc(x + d * w * 0.20, y - w * 0.34, w * 0.34, 0, 6.2832);
+    ctx.fillStyle = g; ctx.fill();
+  }
+  /* 落地灯 / 台灯：底板 + 杆 + 罩（y 是落点） */
+  function phStand(ctx, x, y, w, tall) {
+    var h = tall ? w * 3.4 : w * 1.5;
+    phE(ctx, x, y, w * 0.34, w * 0.085, 'rgba(52,44,36,.42)');
+    ctx.strokeStyle = 'rgba(74,66,56,.75)';
+    ctx.lineWidth = Math.max(1, w * (tall ? 0.030 : 0.045));
+    ctx.beginPath(); ctx.moveTo(x, y - w * 0.02); ctx.lineTo(x, y - h); ctx.stroke();
+    var tw = w * 0.62, th = w * 0.46;
+    ctx.beginPath();
+    ctx.moveTo(x - tw * 0.34, y - h - th);
+    ctx.lineTo(x + tw * 0.34, y - h - th);
+    ctx.lineTo(x + tw * 0.50, y - h);
+    ctx.lineTo(x - tw * 0.50, y - h);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,252,242,.96)'; ctx.fill();
+    var g = ctx.createRadialGradient(x, y - h, 0, x, y - h, tw * 0.85);
+    g.addColorStop(0, 'rgba(255,255,255,.95)');
+    g.addColorStop(1, 'rgba(255,238,204,0)');
+    ctx.beginPath(); ctx.arc(x, y - h, tw * 0.85, 0, 6.2832);
+    ctx.fillStyle = g; ctx.fill();
+  }
+  /* 这盏灯装在哪、多大 */
+  function phPlace(r, p) {
+    var t = phType(r), kind = (p && p.kind) || '', sn = p ? specNums(p) : {};
+    var k = sn.w ? Math.max(0.70, Math.min(1.35, sn.w / 0.45)) : 1;
+    var sp = PHSPOT[t] || {};
+    if (K_WALL.test(kind)) return sp.wall ? { x: sp.wall[0], y: sp.wall[1], w: 0.105 * k, mode: 'wall' } : null;
+    if (K_FLOOR.test(kind)) return sp.floor ? { x: sp.floor[0], y: sp.floor[1], w: 0.062 * k, mode: 'floor' } : null;
+    if (K_TABLE.test(kind)) return sp.table ? { x: sp.table[0], y: sp.table[1], w: 0.048 * k, mode: 'table' } : null;
+    var a = (PHANCH[t] || {})[PHPLACE.night ? 'night' : 'day'];
+    if (!a) return null;
+    return { x: a[0], y: a[1], w: a[2] * k, mode: 'ceil' };
+  }
+  var PHPLACE = { night: 1 };
+  function phDrawLamp(ctx, p, r, rc, night, rgb) {
+    if (!p) return;
+    PHPLACE.night = night ? 1 : 0;
+    var q = phPlace(r, p);
+    if (!q) return;
+    /* 锚点是「照片上的比例」，照片被封面裁过，所以按实际绘制矩形换算 */
+    var x = rc.x + q.x * rc.w, y = rc.y + q.y * rc.h, w = q.w * rc.w;
+    var kind = p.kind || '';
+    if (q.mode === 'ceil' || q.mode === 'wall' || q.mode === 'floor' || q.mode === 'table') {
+      if (q.mode === 'ceil') phGlow(ctx, x, y, w * (night ? 1.9 : 1.5), rgb, night ? 0.34 : 0.20);
+      else phGlow(ctx, x, y - w * 1.2, w * 1.7, rgb, night ? 0.26 : 0.16);
+    }
+    if (/[?&]phdbg=1/.test(location.search)) {
+      ctx.strokeStyle = '#ff0033'; ctx.lineWidth = Math.max(1.5, w * 0.02);
+      ctx.beginPath(); ctx.arc(x, y, w * 0.5, 0, 6.2832); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - w * 0.6, y); ctx.lineTo(x + w * 0.6, y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, y - w * 0.4); ctx.lineTo(x, y + w * 0.4); ctx.stroke();
+    }
+    if (K_STRIP.test(kind)) { phStripDraw(ctx, x, y, Math.min(rc.w * 0.62, w * 2.2)); return; }
+    if (K_FLOOR.test(kind)) { phStand(ctx, x, y, w, true); return; }
+    if (K_TABLE.test(kind)) { phStand(ctx, x, y, w, false); return; }
+    if (K_WALL.test(kind)) { phWallDraw(ctx, x, y, w, 1); return; }
+    if (K_SPOT.test(kind)) { phSpotDraw(ctx, x, y, Math.max(w, rc.w * 0.07)); return; }
+    if (K_FAN.test(kind)) { phFan(ctx, x, y, w); return; }
+    if (K_PEND.test(kind)) {
+      /* 餐厅照片里本来就有一盏吊在桌上方的罩子灯，我们照它的位置和大小画，正好盖住 */
+      if (phType(r) === 'dining') { phShadePend(ctx, x, y, w, rc.y, rgb); return; }
+      phPend(ctx, x, y, w, (specNums(p).heads) || 1); return;
+    }
+    if (K_CRYS.test(kind)) { phCrystal(ctx, x, y, w); return; }
+    phDisc(ctx, x, y, w, /方|长条/.test(kind + (p.name || '')));
   }
   /* 柔性椭圆遮罩：产品图是白底的，直接贴会是一块白方块；
      羽化之后融进白天花板，看不出接缝 */
@@ -1371,10 +1643,12 @@
     var o = host._ph; if (!o) return;
     var W = cv.width, H = cv.height, dpr = o.dpr;
     ctx.clearRect(0, 0, W, H);
+    var rc = { x: 0, y: 0, w: W, h: H };      /* 照片实际画在画布上的矩形 */
     if (o.photo) {                            /* 照片按封面方式铺满 */
       var iw = o.photo.width, ih = o.photo.height;
       var s = Math.max(W / iw, H / ih), dw = iw * s, dh = ih * s;
-      ctx.drawImage(o.photo, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      rc = { x: (W - dw) / 2, y: (H - dh) / 2, w: dw, h: dh };
+      ctx.drawImage(o.photo, rc.x, rc.y, dw, dh);
     }
     var night = o.night, on = o.on, rgb = TEMPRGB[o.temp] || TEMPRGB[0];
     /* 关灯：照片压暗去色，模拟屋里没开灯的样子 */
@@ -1384,7 +1658,6 @@
       ctx.fillStyle = 'rgba(128,128,128,.45)'; ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over';
     }
-    var a = (PHANCH[phType(o.r)] || {})[night ? 'night' : 'day'];
     if (on) {                                  /* 灯亮：先给整幅画面压一层色温 */
       var mul = TEMPMUL[o.temp] || TEMPMUL[0];
       var ma = (TEMPA[o.temp] == null ? TEMPA[0] : TEMPA[o.temp]) + (night ? 0.08 : 0);
@@ -1392,30 +1665,24 @@
       ctx.fillStyle = 'rgba(' + mul.join(',') + ',' + Math.min(0.9, ma).toFixed(2) + ')';
       ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over';
-    }
-    if (a && on) {                            /* 灯亮：吊装位置上一团暖光晕 */
-      var cx = a[0] * W, cy = a[1] * H, lw = a[2] * W;
-      var gr = lw * (night ? 2.2 : 1.7);
-      var rg2 = ctx.createRadialGradient(cx, cy, lw * 0.10, cx, cy, gr);
-      var al = night ? 0.30 : 0.18;
-      rg2.addColorStop(0, 'rgba(' + rgb.join(',') + ',' + al + ')');
-      rg2.addColorStop(0.45, 'rgba(' + rgb.join(',') + ',' + (al * 0.38).toFixed(3) + ')');
-      rg2.addColorStop(1, 'rgba(' + rgb.join(',') + ',0)');
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = rg2; ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = 'source-over';
-    } else if (on) {                          /* 这张照片里没有天花：只在画面顶部落一层柔光 */
-      var tg = ctx.createLinearGradient(0, 0, 0, H * 0.40);
-      tg.addColorStop(0, 'rgba(' + rgb.join(',') + ',' + (night ? 0.14 : 0.09) + ')');
-      tg.addColorStop(1, 'rgba(' + rgb.join(',') + ',0)');
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = tg; ctx.fillRect(0, 0, W, H * 0.40);
-      ctx.globalCompositeOperation = 'source-over';
+      /* 再把客户选的那盏灯画到它该在的位置上（吊灯吊下来、壁灯挂墙上、
+         落地灯落地），灯本身跟着商品变，不再是一团光 */
+      PHPLACE.night = night ? 1 : 0;
+      if (o.prod && phPlace(o.r, o.prod)) {
+        phDrawLamp(ctx, o.prod, o.r, rc, night, rgb);
+      } else {                                /* 没有可靠位置：只在顶部铺一层柔光 */
+        var tg = ctx.createLinearGradient(0, 0, 0, H * 0.40);
+        tg.addColorStop(0, 'rgba(' + rgb.join(',') + ',' + (night ? 0.18 : 0.11) + ')');
+        tg.addColorStop(1, 'rgba(' + rgb.join(',') + ',0)');
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = tg; ctx.fillRect(0, 0, W, H * 0.40);
+        ctx.globalCompositeOperation = 'source-over';
+      }
     }
     /* 这间配的是哪盏灯：右上角一枚圆角小卡 */
-    if (o.prod) {
+    if (o.prodImg) {
       var sw = W * 0.19;
-      phSticker(ctx, o.prod, W - sw - W * 0.028, H * 0.030, sw, dpr);
+      phSticker(ctx, o.prodImg, W - sw - W * 0.028, H * 0.030, sw, dpr);
     }
   }
   function phSet(host, on, temp) {
@@ -1437,11 +1704,12 @@
     host.appendChild(cv);
     var wt = document.createElement('span'); wt.className = 'phwait'; wt.textContent = '正在调取实拍房间…';
     host.appendChild(wt);
-    var jobs = [phLoad(phURL(phType(r), !!night))];
-    if (p && realPic(p)) jobs.push(phLoad(th(p.thumb)));
-    Promise.all(jobs).then(function (imgs) {
+    /* 房间照片和灯款小图各自加载：灯款图挂了不能让整间房一起白屏 */
+    var photoJob = phLoad(phURL(phType(r), !!night), 15000);
+    var prodJob = (p && realPic(p)) ? phLoad(th(p.thumb), 15000).catch(function () { return null; }) : Promise.resolve(null);
+    Promise.all([photoJob, prodJob]).then(function (imgs) {
       if (!document.body.contains(host)) return;
-      opt.photo = imgs[0]; opt.prod = imgs[1] || null;
+      opt.photo = imgs[0]; opt.prod = p || null; opt.prodImg = imgs[1] || null;
       host._ph = opt;
       var wt = host.querySelector('.phwait'); if (wt) wt.parentNode.removeChild(wt);
       phRender(host, opt);
@@ -1449,7 +1717,13 @@
       window.HMJPhoto.setState = function (on, temp) { if (document.body.contains(host)) phSet(host, on, temp); };
       window.HMJPhoto.host = host;
     }).catch(function () {
-      if (document.body.contains(host)) startGen3D(r, p, st);
+      /* 房间照片没下来：不要往 3D 兜（手机上会白屏），就在原位说明并给一次重试 */
+      if (!document.body.contains(host)) return;
+      var wt = host.querySelector('.phwait');
+      if (!wt) return;
+      wt.textContent = '房间照片没加载出来，点这里重试';
+      wt.style.cursor = 'pointer';
+      wt.onclick = function () { wt.onclick = null; startGenPhoto(r, p, st); };
     });
   }
 
